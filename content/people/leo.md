@@ -1,7 +1,7 @@
 ---
 title: "廖翊翔 / Leo"
 slug: "leo"
-description: "廖翊翔 / Leo | Master, Year 2026"
+description: "廖翊翔 / Leo | Master, Year 2026 | Tags: 智慧照護"
 profile_summary: ""
 username: "leo"
 role: "Master"
@@ -19,7 +19,7 @@ aliases:
   - "/leo/"
   - "/labmem/leo/"
 tags:
-  - ""
+  - "智慧照護"
 ---
 
 Profile details will be updated soon.

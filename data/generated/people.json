@@ -290,8 +290,10 @@
     "photo": "/images/people/leo.webp",
     "description": "",
     "profile_markdown": "",
-    "tags": [],
-    "seo_description": "廖翊翔 / Leo | Master, Year 2026",
+    "tags": [
+      "智慧照護"
+    ],
+    "seo_description": "廖翊翔 / Leo | Master, Year 2026 | Tags: 智慧照護",
     "og_image": "/images/people/leo.webp",
     "og_image_local": "/og/leo.webp"
   },
