@@ -1,0 +1,3 @@
+{{- /* Overrides the theme hook, which marks every URL as safe. Sheet text is untrusted, so let Hugo filter it. */ -}}
+<a href="{{ .Destination }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if hasPrefix .Destination "http" }} target="_blank" rel="noopener noreferrer"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- /* trim */ -}}

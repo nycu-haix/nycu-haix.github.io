@@ -1,0 +1,2 @@
+{{- /* Tags Chinese text so screen readers and fonts treat it correctly */ -}}
+{{- if findRE `\p{Han}` . 1 }} lang="zh-Hant"{{ end -}}

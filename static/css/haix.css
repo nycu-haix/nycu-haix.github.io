@@ -5,6 +5,7 @@
   --line: #d9e0e6;
   --line-strong: #8795a1;
   --wash: #f2f6f9;
+  --tint: #e6f5fc; /* the logo blue, thinned */
   --link: #0b5cad;
   --link-hover: #083f78;
   --signal: #d91f37; /* the node in the logo */
@@ -38,6 +39,7 @@ body {
   font-family: var(--sans);
   font-size: 1rem;
   line-height: 1.6;
+  overflow-x: clip; /* full-width bands may overshoot by a scrollbar */
 }
 
 body.modal-open {
@@ -378,11 +380,39 @@ select {
 /* Home ---------------------------------------------------------------- */
 
 .hero {
+  margin-inline: calc(50% - 50vw);
+  background: var(--tint);
+}
+
+.hero__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2rem 3rem;
   align-items: center;
-  padding: 3rem 0 3.5rem;
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: 3rem var(--gutter) 3.25rem;
+}
+
+.hero__about + .hero__about {
+  margin-top: 0.35rem;
+}
+
+.band {
+  padding: 2.75rem 0;
+}
+
+.band + .band {
+  border-top: 1px solid var(--line);
+}
+
+.band__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-bottom: 1.1rem;
 }
 
 .hero__about {
@@ -432,7 +462,8 @@ select {
   padding-bottom: 2.75rem;
 }
 
-#research-areas .research-list {
+#research-areas .research-list,
+.band .research-list {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.75rem 2rem;
 }
@@ -448,14 +479,14 @@ select {
   padding: 2.5rem var(--gutter);
   border-top: 0;
   border-radius: 12px;
-  background: var(--wash);
+  background: var(--tint);
 }
 
 .standing-notice + .standing-notice {
   margin-top: 1.5rem;
 }
 
-.standing-notice h3 {
+.join h3 {
   margin-bottom: 0.4rem;
   font-size: 1.15rem;
 }
@@ -468,12 +499,19 @@ select {
   margin-top: 0.75rem;
 }
 
-.join__people {
-  grid-column: 1 / -1;
+.join__action {
+  margin: 0.75rem 0 1.75rem;
 }
 
-.join__call:empty {
-  display: none;
+.join__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+  line-height: 2.5rem;
+  list-style: none;
 }
 
 /* News ----------------------------------------------------------------- */
@@ -621,6 +659,40 @@ select {
   font-weight: 500;
 }
 
+/* The two newest lead with their figure */
+@media (min-width: 701px) {
+  .publication-list--feature {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+
+  .publication-list--feature .publication-card {
+    grid-column: 1 / -1;
+  }
+
+  .publication-list--feature .publication-card:nth-child(-n + 2) {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .publication-list--feature .publication-card:nth-child(-n + 2) .publication-thumb {
+    aspect-ratio: 16 / 9;
+    padding: 1rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--tint);
+  }
+
+  .publication-list--feature .publication-card:nth-child(-n + 2) .publication-title {
+    font-size: 1.35rem;
+  }
+}
+
 /* Toolbars ------------------------------------------------------------------ */
 
 .toolbar {
@@ -721,7 +793,7 @@ select {
 }
 
 #people-jump {
-  margin-top: -0.75rem;
+  margin: 0 0 0 auto;
 }
 
 .people-directory .people-section {
@@ -1099,6 +1171,10 @@ select {
   padding-block: 2rem 2.5rem;
 }
 
+.footer__top {
+  margin-bottom: 0.75rem;
+}
+
 .footer-note {
   margin-top: 0.25rem;
   color: var(--ink-soft);
@@ -1122,12 +1198,16 @@ select {
     --label: 11rem;
   }
 
-  .hero {
+  .hero__inner {
     grid-template-columns: 1fr;
-    padding-top: 2.5rem;
   }
 
-  #research-areas .research-list {
+  #people-jump {
+    margin-left: 0;
+  }
+
+  #research-areas .research-list,
+  .band .research-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1182,9 +1262,13 @@ select {
     padding: 1.75rem 0 1.25rem;
   }
 
-  .hero {
-    padding: 1.75rem 0 2.25rem;
+  .hero__inner {
+    padding-block: 1.75rem 2rem;
     gap: 1.75rem;
+  }
+
+  .band {
+    padding: 1.75rem 0;
   }
 
   .ledger {
@@ -1230,6 +1314,7 @@ select {
   }
 
   .research-list,
+  .band .research-list,
   #research-areas .research-list {
     grid-template-columns: 1fr;
     gap: 1.1rem;
@@ -1300,7 +1385,20 @@ select {
   }
 
   #people-jump {
-    margin: -0.25rem 0 0.75rem;
+    flex-basis: 100%;
+    margin: -0.25rem 0 -0.5rem;
+  }
+
+  .publication-links a {
+    min-height: 2rem;
+  }
+
+  .publication-card {
+    padding-block: 0.95rem;
+  }
+
+  .people-directory .people-links {
+    column-gap: 1rem;
   }
 
   .page-head + .jump:not(:has(a + a)) {

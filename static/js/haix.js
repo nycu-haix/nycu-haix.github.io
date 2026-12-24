@@ -1,6 +1,4 @@
 (() => {
-  document.documentElement.classList.add("js-enabled");
-
   const DEFAULT_SOURCES = {
     peopleCsvUrl: "",
     publicationsCsvUrl: "",
@@ -49,7 +47,10 @@
   const defaultDocumentTitle = document.title;
   const topicLabels = readTopicLabels();
   const peopleFilterState = { query: "", topic: "", expanded: false };
-  let lastFocusedElementBeforeModal = null;
+  const liveFeeds = new Set();
+  let peopleChanged = false;
+  let publicationRows = null;
+  let openProfileSignature = "";
 
   if (peopleContainer) {
     peopleContainer.querySelectorAll("[data-username]").forEach((card, index) => {
@@ -72,7 +73,7 @@
   }
 
   function appendTopicLabel(container, topic) {
-    container.append(topic.label);
+    container.append(markLanguage(buildText("span", "", topic.label), topic.label));
     const gloss = topicLabels[topic.key];
     if (gloss) {
       container.append(" ", buildText("span", "topic__gloss", gloss));
@@ -120,7 +121,7 @@
   function openFeed(sources, name) {
     const saved = fetchCsv(cleanUrl(sources[`${name}LocalCsv`]) || DEFAULT_SOURCES[`${name}LocalCsv`]);
     const remoteUrl = cleanUrl(sources[`${name}CsvUrl`]);
-    const feed = { saved, live: remoteUrl ? fetchCsv(remoteUrl) : saved };
+    const feed = { name, saved, live: remoteUrl ? fetchCsv(remoteUrl) : saved };
     feed.savedUsed = new Promise((resolve) => { feed.markSavedUsed = resolve; });
     feed.settled = new Promise((resolve) => { feed.markSettled = resolve; });
     return feed;
@@ -132,7 +133,8 @@
 
     const saved = await feed.saved;
     await afterSaved;
-    if (saved !== null) {
+    // A retry must not swap newer live rows for the saved ones.
+    if (saved !== null && !liveFeeds.has(feed.name)) {
       use(parseCsv(saved), false);
     }
     feed.markSavedUsed();
@@ -141,6 +143,9 @@
     await afterSettled;
     if (live !== null && normalizeCsvText(live) !== normalizeCsvText(saved)) {
       use(parseCsv(live), true);
+    }
+    if (live !== null) {
+      liveFeeds.add(feed.name);
     }
     feed.markSettled();
     mark(live === null ? "saved" : "ready");
@@ -186,16 +191,21 @@
       renderPeopleTopics(people);
       applyPeopleFilter();
     }
-    if (profilePage && changed) {
-      refreshProfilePage();
+    if (changed) {
+      peopleChanged = true;
+      if (publicationRows) {
+        usePublications(publicationRows, true); // author links depend on the member list
+      }
     }
     if (notFoundPage) {
-      explainMissingPage(people, changed);
+      explainMissingPage(people);
     }
     syncPeopleModalFromLocation(changed);
   }
 
-  function usePublications(rows, changed) {
+  function usePublications(rows, rowsChanged) {
+    const changed = rowsChanged || peopleChanged;
+    publicationRows = rows;
     const publications = rows
       .map((row) => normalizePublication(row))
       .filter((item) => item.title);
@@ -713,8 +723,7 @@
       website: cleanUrl(pick(row, "website", "url", "link")),
       video,
       award,
-      category: normalizePublicationCategory(pick(row, "category", "type", "pub_type")),
-      highlight: isHighlightedPublication(key, award)
+      category: normalizePublicationCategory(pick(row, "category", "type", "pub_type"))
     };
   }
 
@@ -789,11 +798,6 @@
     return "";
   }
 
-  function isHighlightedPublication(key, award) {
-    const awardKey = String(award || "").trim().toLowerCase();
-    return publicationKeyMatches(key) || awardKey.includes("honorable mention");
-  }
-
   function publicationKeyMatches(key) {
     return CONTEST_AWARD_PUBLICATION_KEYS.has(String(key || "").trim().toLowerCase());
   }
@@ -839,8 +843,9 @@
       return raw || "";
     }
 
-    const iso = new Date(timestamp).toISOString();
-    return iso.slice(0, 10);
+    const date = new Date(timestamp);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
   function normalizeDoiUrl(doi) {
@@ -1005,6 +1010,7 @@
 
     const name = document.createElement("h3");
     name.className = "people-name";
+    markLanguage(name, person.name);
     const nameLink = document.createElement("a");
     nameLink.className = "people-open-name";
     nameLink.href = buildPeoplePath(person.username);
@@ -1016,7 +1022,12 @@
       body.appendChild(buildText("p", "people-desc", person.description));
     }
     if (person.tags.length) {
-      body.appendChild(buildText("p", "people-topics", person.tags.map((tag) => tag.label).join(" · ")));
+      const topics = document.createElement("p");
+      topics.className = "people-topics";
+      person.tags.forEach((tag, index) => {
+        topics.append(index ? " · " : "", markLanguage(buildText("span", "", tag.label), tag.label));
+      });
+      body.appendChild(topics);
     }
 
     if (peopleSectionKey(person) === "advisor") {
@@ -1032,7 +1043,9 @@
 
   function buildText(tagName, className, text) {
     const node = document.createElement(tagName);
-    node.className = className;
+    if (className) {
+      node.className = className;
+    }
     node.textContent = text;
     return node;
   }
@@ -1152,7 +1165,7 @@
     }
 
     peopleFilter.elements.topic.value = peopleFilterState.topic;
-    const limit = 11;
+    const limit = 6;
     const collapsible = chips.length > limit + 1;
     chips.forEach((chip, index) => {
       const active = chip.dataset.peopleTagKey === peopleFilterState.topic;
@@ -1219,7 +1232,7 @@
     peopleFilter.querySelector(".toolbar__status").textContent = filtering
       ? `${shown} of ${cards.length} people`
       : `${cards.length} people`;
-    peopleFilter.querySelector("[type=reset]").hidden = !filtering;
+    peopleFilter.querySelector("[type=reset]").hidden = !filtering || !shown;
     byId("people-empty").hidden = shown > 0;
     layoutPeopleTopics();
     layoutPeopleJump();
@@ -1297,7 +1310,7 @@
       form.querySelector(".toolbar__status").textContent = filtering
         ? `${shown} of ${cards.length} publications`
         : `${cards.length} publications`;
-      form.querySelector("[type=reset]").hidden = !filtering;
+      form.querySelector("[type=reset]").hidden = !filtering || !shown;
       byId("publication-empty").hidden = shown > 0;
       if (updateUrl) {
         writeFilterToLocation({ q: search.value.trim(), year: year.value });
@@ -1332,17 +1345,17 @@
       const card = link ? link.closest("[data-username]") : null;
       const person = card ? peopleByUsername.get(card.dataset.username) : null;
       // Modified clicks and people we have no data for keep the plain link.
-      if (!person || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      if (!person || isModifiedClick(event)) {
         return;
       }
 
       event.preventDefault();
-      openPeopleModal(person, { pushHistory: true, opener: card.querySelector(".people-open-name") });
+      openPeopleModal(person, { pushHistory: true });
     });
 
     peopleModal.addEventListener("click", (event) => {
       const topic = event.target.closest(".topic");
-      if (topic) {
+      if (topic && !isModifiedClick(event)) {
         event.preventDefault();
         hidePeopleModal();
         history.replaceState({}, "", PEOPLE_LIST_PATH);
@@ -1468,13 +1481,18 @@
   }
 
   function openPeopleModal(person, options = {}) {
-    const { pushHistory = false, opener = null } = options;
+    const { pushHistory = false } = options;
     if (!peopleModal) {
       return;
     }
 
     const wasHidden = peopleModal.hidden;
-    fillProfile("people-modal", person, 3);
+    // Refilling an unchanged profile would drop keyboard focus inside it.
+    const signature = JSON.stringify([person, publicationsByUsername.get(person.username)]);
+    if (wasHidden || signature !== openProfileSignature) {
+      fillProfile("people-modal", person, 3);
+      openProfileSignature = signature;
+    }
 
     peopleModal.hidden = false;
     peopleModal.dataset.people = person.username;
@@ -1483,8 +1501,6 @@
     document.title = `${person.name} | HAIX Lab`;
 
     if (wasHidden) {
-      const card = findPeopleCard(person.username);
-      lastFocusedElementBeforeModal = opener || (card ? card.querySelector(".people-open-name") : null);
       peopleModal.querySelector(".people-modal__dialog").scrollTop = 0;
       peopleModalCloseButton.focus({ preventScroll: true });
     }
@@ -1492,6 +1508,20 @@
     if (pushHistory) {
       history.pushState({ openedFromList: true }, "", buildPeoplePath(person.username));
     }
+  }
+
+  function isModifiedClick(event) {
+    return Boolean(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+  }
+
+  // lang on Chinese text, so screen readers pronounce it as Chinese
+  function markLanguage(node, text) {
+    if (/\p{Script=Han}/u.test(text)) {
+      node.lang = "zh-Hant";
+    } else {
+      node.removeAttribute("lang");
+    }
+    return node;
   }
 
   function setPageInert(inert) {
@@ -1510,6 +1540,7 @@
     photo.alt = person.name;
     setImage(photo, person.photo, FALLBACK_PEOPLE_PHOTO);
     part("name").textContent = person.name;
+    markLanguage(part("name"), person.name);
     part("meta").textContent = composePeopleMeta(person);
 
     const description = part("desc");
@@ -1565,8 +1596,7 @@
 
   function refreshProfilePage() {
     const person = peopleByUsername.get(profilePage.dataset.profile);
-    // Publications arrive separately; wait so the saved list is not briefly emptied.
-    if (person && publicationsByUsername.size) {
+    if (person) {
       fillProfile("profile", person, 2);
     }
   }
@@ -1576,16 +1606,16 @@
       return;
     }
 
+    const card = findPeopleCard(peopleModal.dataset.people);
     peopleModal.hidden = true;
     delete peopleModal.dataset.people;
     document.body.classList.remove("modal-open");
     setPageInert(false);
     document.title = defaultDocumentTitle;
 
-    if (lastFocusedElementBeforeModal && document.contains(lastFocusedElementBeforeModal)) {
-      lastFocusedElementBeforeModal.focus({ preventScroll: true });
+    if (card) {
+      card.querySelector(".people-open-name").focus({ preventScroll: true });
     }
-    lastFocusedElementBeforeModal = null;
   }
 
   function dismissPeopleModal() {
@@ -1818,7 +1848,7 @@
       { label: "Email", url: toSafeMailto(people.email), external: false },
       { label: "GitHub", url: toSafeExternalUrl(people.github), external: true },
       { label: "ORCID", url: toSafeExternalUrl(people.orcid), external: true },
-      { label: "Google Scholar", url: toSafeExternalUrl(people.scholar), external: true },
+      { label: "Scholar", url: toSafeExternalUrl(people.scholar), external: true },
       { label: "Website", url: toSafeExternalUrl(people.website), external: true }
     ].filter((item) => item.url);
 
@@ -1963,9 +1993,9 @@
 
   function parsePublicationAuthorUsernames(value) {
     return String(value || "")
-      .split(/[;,|/、，]+/)
-      .map((username) => slugifyUsername(username))
-      .filter(Boolean);
+      // Blanks keep their place, so an outside author never shifts the next link.
+      .split(/[;,|/、，]/)
+      .map((username) => slugifyUsername(username));
   }
 
   function findPublicationAuthorPerson(name, username) {
@@ -2145,6 +2175,12 @@
     return "";
   }
 
+  // http(s), or a file on this site such as /files/paper.pdf
+  function toSafeResourceUrl(value) {
+    const cleaned = cleanUrl(value);
+    return /^\/(?!\/)/.test(cleaned) ? cleaned : toSafeExternalUrl(cleaned);
+  }
+
   function toSafeMailto(value) {
     const cleaned = cleanUrl(value);
     if (!cleaned) {
@@ -2178,10 +2214,10 @@
     container.className = "publication-links";
 
     const linkItems = [
-      { label: "DOI", url: publication.doi },
-      { label: "PDF", url: publication.pdf },
-      { label: "Video", url: publication.video },
-      { label: "Website", url: publication.website }
+      { label: "DOI", url: toSafeResourceUrl(publication.doi) },
+      { label: "PDF", url: toSafeResourceUrl(publication.pdf) },
+      { label: "Video", url: toSafeResourceUrl(publication.video) },
+      { label: "Website", url: toSafeResourceUrl(publication.website) }
     ].filter((item) => item.url);
 
     if (!linkItems.length) {
@@ -2248,7 +2284,7 @@
     }
   }
 
-  function explainMissingPage(people, isFinal) {
+  function explainMissingPage(people) {
     const segments = location.pathname.split("/").filter(Boolean);
     const token = slugifyUsername(safeDecodeURIComponent(segments[segments.length - 1] || ""));
     if (!token) {
@@ -2256,7 +2292,7 @@
     }
 
     // Someone added to the sheet since the last build has no page of their own yet.
-    const person = findPeopleByRouteToken(token);
+    const person = peopleByUsername.get(token);
     if (person) {
       location.replace(`${PEOPLE_LIST_PATH}?people=${encodeURIComponent(person.username)}`);
       return;

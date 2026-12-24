@@ -1,0 +1,8 @@
+{{- /* Sheet text is untrusted: escape everything, then allow [label](https://…), bare http(s) URLs and emails.
+       Keep in step with appendLinksForLine() in haix.js. */ -}}
+{{- $t := . | htmlEscape -}}
+{{- $t = replaceRE `\[([^\]]+)\]\((https://nycu-haix\.github\.io[^\s)]*)\)` `<a href="$2">$1</a>` $t -}}
+{{- $t = replaceRE `\[([^\]]+)\]\((https?://[^\s)]+)\)` `<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>` $t -}}
+{{- $t = replaceRE `(^|[\s(])(https?://[^\s<]*[^\s<.,;:!?)])` `$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>` $t -}}
+{{- $t = replaceRE `(^|[\s(])([^\s@<>()&;"]+@[^\s@<>()&;"]+\.[A-Za-z]{2,})` `$1<a href="mailto:$2">$2</a>` $t -}}
+{{- replaceRE `\r?\n` `<br>` $t | safeHTML -}}

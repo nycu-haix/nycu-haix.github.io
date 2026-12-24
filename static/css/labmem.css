@@ -61,11 +61,6 @@ body.labmem-page::after {
   }
 }
 
-.labmem-page .container-fluid {
-  position: relative;
-  z-index: 3;
-}
-
 .labmem-page .skip-link:focus {
   background: #23170d;
   color: var(--labmem-main-soft);
@@ -311,6 +306,10 @@ body.labmem-page::after {
 .labmem-page .people-open-name {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.labmem-page .people-links {
+  justify-content: center;
 }
 
 .labmem-page .meter-hint {

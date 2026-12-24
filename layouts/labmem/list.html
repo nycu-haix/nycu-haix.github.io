@@ -3,13 +3,7 @@
 {{ $peopleSection := site.GetPage "section" "people" }}
 {{ $people := slice }}
 {{ if $peopleSection }}{{ $people = $peopleSection.Pages.ByTitle }}{{ end }}
-{{ $baseDesc := .Description | default "Temporal member registry for HAIX Lab." }}
-{{ $previewItems := slice }}
-{{ range $people }}
-  {{ $previewItems = $previewItems | append (partial "people-preview-description.html" .) }}
-{{ end }}
-{{ $desc := $baseDesc }}
-{{ if gt (len $previewItems) 0 }}{{ $desc = printf "%s %s" $baseDesc (delimit $previewItems " || ") }}{{ end }}
+{{ $desc := .Description | default "Temporal member registry for HAIX Lab." }}
 {{ $peopleItems := slice }}
 {{ range $index, $people := $people }}
   {{ $peopleItems = $peopleItems | append (dict "@type" "ListItem" "position" (add $index 1) "url" $people.Permalink "name" $people.Title) }}

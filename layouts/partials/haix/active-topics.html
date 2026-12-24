@@ -7,10 +7,10 @@
 {{- range $key, $n := $counts.Get "n" }}{{ if ge $n 2 }}{{ $topics = $topics | append (dict "key" $key "label" (index ($labels.Get "l") $key) "count" $n) }}{{ end }}{{ end -}}
 {{- with $topics -}}
 <div class="active-topics">
-  <p id="active-topics-label">What members are working on now</p>
+  <p id="active-topics-label">Find people by topic</p>
   <ul aria-labelledby="active-topics-label">
     {{- range first $.limit (sort $topics "count" "desc") }}
-    <li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ .key | urlquery }}" aria-label="{{ .label }}{{ with index site.Data.topic_labels .key }}, {{ . }}{{ end }}: {{ .count }} people">{{ .label }}{{ with index site.Data.topic_labels .key }} <span class="topic__gloss">{{ . }}</span>{{ end }}</a></li>
+    <li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ .key | urlquery }}" aria-label="{{ .label }}{{ with index site.Data.topic_labels .key }}, {{ . }}{{ end }}: {{ .count }} people"><span{{ partial "haix/lang.html" .label | safeHTMLAttr }}>{{ .label }}</span>{{ with index site.Data.topic_labels .key }} <span class="topic__gloss">{{ . }}</span>{{ end }}</a></li>
     {{- end }}
   </ul>
 </div>

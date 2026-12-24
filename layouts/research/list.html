@@ -13,35 +13,11 @@
 {{ end }}
 {{ $siteDesc := "Research areas, publications, and late-breaking work from Human-AI & Creative Computing (HAIX) Lab at NYCU" }}
 {{ $keywords := slice "HAIX Lab" "NYCU" "Research" "Publications" "Human-AI Interaction" "HCI" "Creative Computing" "Cognition" "Social Computing" "Taiwan" }}
-{{ $previewParts := slice }}
-{{ if gt (len $researchItems) 0 }}
-  {{ $researchPreview := slice }}
-  {{ range $researchItems }}
-    {{ $itemParts := slice }}
-    {{ with .topic }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .description }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $researchPreview = $researchPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $researchPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Research: %s" (delimit $researchPreview " || ")) }}{{ end }}
-{{ end }}
-{{ if gt (len $publications) 0 }}
-  {{ $publicationPreview := slice }}
-  {{ range $publications }}
-    {{ $itemParts := slice }}
-    {{ with .title }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .proceedings }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .year }}{{ $itemParts = $itemParts | append (printf "%v" .) }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $publicationPreview = $publicationPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $publicationPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Publications: %s" (delimit $publicationPreview " || ")) }}{{ end }}
-{{ end }}
-{{ $socialPreviewDesc := $siteDesc }}
-{{ if gt (len $previewParts) 0 }}{{ $socialPreviewDesc = printf "%s %s" $siteDesc (delimit $previewParts " /// ") }}{{ end }}
 {{ $years := slice }}
 {{ range $regularPubs }}{{ $years = $years | append (.year | default "Undated") }}{{ end }}
 {{ $years = uniq $years }}
 <head>
-  {{ partial "haix/head.html" (dict "page" . "title" "Research | HAIX Lab" "desc" $socialPreviewDesc "canonical" .Permalink "keywords" (delimit $keywords ", ")) }}
+  {{ partial "haix/head.html" (dict "page" . "title" "Research | HAIX Lab" "desc" $siteDesc "canonical" .Permalink "keywords" (delimit $keywords ", ")) }}
 </head>
 <body>
   {{ partial "haix/header.html" (dict "current" "research") }}

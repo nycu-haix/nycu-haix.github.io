@@ -1,6 +1,6 @@
 {{- /* Undated news row = standing notice, e.g. recruitment. Keep in step with buildStandingNotice() in haix.js */ -}}
 <div class="standing-notice">
   {{ with .title }}<h3>{{ . }}</h3>{{ end }}
-  {{ with .content }}<div class="news-content">{{ . | markdownify }}</div>{{ end }}
+  {{ with .content }}<div class="news-content">{{ partial "haix/linked-text.html" . }}</div>{{ end }}
   {{ if .link_url }}<p><a class="news-link" href="{{ .link_url }}" target="_blank" rel="noopener noreferrer">{{ .link_text | default "Read more" }}</a></p>{{ end }}
 </div>

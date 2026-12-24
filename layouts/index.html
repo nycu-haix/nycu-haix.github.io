@@ -10,47 +10,7 @@
 {{ $researchItems := site.Data.generated.research | default (slice) }}
 {{ $publicationLimit := 5 }}
 {{ $publications := first $publicationLimit (site.Data.generated.publications | default (slice)) }}
-{{ $previewParts := slice }}
-{{ if gt (len $newsItems) 0 }}
-  {{ $newsPreview := slice }}
-  {{ range $newsItems }}
-    {{ $itemParts := slice }}
-    {{ with .date }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .title }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .content }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .link_text }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .link_url }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $newsPreview = $newsPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $newsPreview) 0 }}{{ $previewParts = $previewParts | append (printf "News: %s" (delimit $newsPreview " || ")) }}{{ end }}
-{{ end }}
-{{ if gt (len $researchItems) 0 }}
-  {{ $researchPreview := slice }}
-  {{ range $researchItems }}
-    {{ $itemParts := slice }}
-    {{ with .topic }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .description }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $researchPreview = $researchPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $researchPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Research: %s" (delimit $researchPreview " || ")) }}{{ end }}
-{{ end }}
-{{ if gt (len $publications) 0 }}
-  {{ $publicationPreview := slice }}
-  {{ range $publications }}
-    {{ $itemParts := slice }}
-    {{ with .title }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .authors }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .proceedings }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .year }}{{ $itemParts = $itemParts | append (printf "%v" .) }}{{ end }}
-    {{ with .doi }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .website }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .award }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $publicationPreview = $publicationPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $publicationPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Publications: %s" (delimit $publicationPreview " || ")) }}{{ end }}
-{{ end }}
-{{ $socialPreviewDesc := $siteDesc }}
-{{ if gt (len $previewParts) 0 }}{{ $socialPreviewDesc = printf "%s %s" $siteDesc (delimit $previewParts " /// ") }}{{ end }}
+{{ $pageDesc := "HAIX Lab at National Yang Ming Chiao Tung University, Taiwan, reimagines human-AI and collaborative systems to empower people and improve society. Research, publications, people and how to join." }}
 {{ $organizationLd := dict
   "@context" "https://schema.org"
   "@type" "Organization"
@@ -81,40 +41,41 @@
 <head>
   {{ $jsonld := slice $organizationLd }}
   {{ if $publications }}{{ $jsonld = $jsonld | append $publicationLd }}{{ end }}
-  {{ partial "haix/head.html" (dict "page" . "title" .Site.Title "desc" $socialPreviewDesc "canonical" .Permalink "keywords" (delimit $keywords ", ") "organization" $labMeta "jsonld" $jsonld) }}
+  {{ partial "haix/head.html" (dict "page" . "title" .Site.Title "desc" $pageDesc "canonical" .Permalink "keywords" (delimit $keywords ", ") "organization" $labMeta "jsonld" $jsonld) }}
 </head>
 <body>
   {{ partial "haix/header.html" (dict "current" "home") }}
   <main id="main-content" class="page">
     <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__inner">
       <div class="hero__copy">
         <h1 id="hero-title">Reimagining <span class="nowrap">human-AI</span> and collaborative systems to empower people and improve society.</h1>
         <p class="hero__about">The <strong>Human-AI &amp; Creative Computing (HAIX) Lab</strong> is based out of the <a href="https://www.cs.nycu.edu.tw/">Department of Computer Science at National Yang Ming Chiao Tung University</a>.</p>
+        <p class="hero__about" lang="zh-Hant">人機互動與創意計算實驗室，隸屬國立陽明交通大學資訊工程學系。</p>
         <p class="hero__actions">
           <a class="button" href="{{ "/research/" | relURL }}">Explore our research</a>
           <a class="button button--quiet" href="#join">Join the lab</a>
         </p>
       </div>
       <img class="hero__photo" src="{{ "images/group-photo.webp" | relURL }}" alt="Human-AI and Creative Computing (HAIX) Lab group photo" width="2000" height="1500" fetchpriority="high" decoding="async">
-    </section>
-
-    <section id="research" class="ledger" aria-labelledby="research-title">
-      <h2 id="research-title">Research</h2>
-      <div class="ledger__body">
-        <div id="research-list">{{ partial "haix/research-areas.html" (dict "items" $researchItems "level" "h3") }}</div>
-        {{ partial "haix/active-topics.html" (dict "limit" 6) }}
       </div>
     </section>
 
-    <section id="publications" class="ledger" aria-labelledby="publications-title">
-      <div class="ledger__head">
+    <section id="research" class="band" aria-labelledby="research-title">
+      <div class="band__head">
+        <h2 id="research-title">What we study</h2>
+        <a class="more-link" href="{{ "/research/" | relURL }}">All research</a>
+      </div>
+      <div id="research-list">{{ partial "haix/research-areas.html" (dict "items" $researchItems "level" "h3") }}</div>
+    </section>
+
+    <section id="publications" class="band" aria-labelledby="publications-title">
+      <div class="band__head">
         <h2 id="publications-title">Latest publications</h2>
         <a class="more-link" href="{{ "/research/#publications" | relURL }}">All publications</a>
       </div>
-      <div class="ledger__body">
-        <div id="publications-list" class="publication-list" data-limit="{{ $publicationLimit }}">
-          {{ range $publications }}{{ partial "haix/publication.html" (dict "pub" . "level" "h3") }}{{ else }}<p class="empty-note">No publications listed yet.</p>{{ end }}
-        </div>
+      <div id="publications-list" class="publication-list publication-list--feature" data-limit="{{ $publicationLimit }}">
+        {{ range $publications }}{{ partial "haix/publication.html" (dict "pub" . "level" "h3") }}{{ else }}<p class="empty-note">No publications listed yet.</p>{{ end }}
       </div>
     </section>
 
@@ -133,16 +94,24 @@
     <section id="join" class="ledger ledger--join" aria-labelledby="join-title">
       <h2 id="join-title">Join &amp; visit</h2>
       <div class="ledger__body join">
-        <div id="standing-news" class="join__call">
-          {{ range $standingNews }}{{ partial "haix/standing-notice.html" . }}{{ end }}
+        <div class="join__call">
+          <div id="standing-news">
+            {{ range $standingNews }}{{ partial "haix/standing-notice.html" . }}{{ end }}
+          </div>
+          {{ $groups := partial "haix/people-groups.html" . }}
+          {{ range where $groups "key" "advisor" }}{{ range first 1 .members }}{{ with .person.email }}<p class="join__action"><a class="button" href="mailto:{{ . }}">Email the advisor</a></p>{{ end }}{{ end }}{{ end }}
+          <h3>Who you would work with</h3>
+          <ul class="join__groups">
+            {{ range $groups }}{{ if ne .key "alumni" }}<li><a href="{{ "/people/" | relURL }}#people-section-{{ .key }}">{{ .title }}</a> {{ len .members }}</li>{{ end }}{{ end }}
+          </ul>
         </div>
         <address class="join__visit">
-          <p><strong lang="zh-Hant">人機互動與創意計算實驗室</strong></p>
+          <h3>Visit</h3>
+          <p lang="zh-Hant">人機互動與創意計算實驗室</p>
           <p>EC237, Room 237, Engineering Bldg 3<br>1001 University Road, Hsinchu, Taiwan 300, ROC</p>
           <p lang="zh-Hant">300 新竹市大學路 1001 號<br>光復校區工程三館 237 室</p>
           <p><a href="https://www.google.com/maps/search/?api=1&amp;query=%E5%9C%8B%E7%AB%8B%E9%99%BD%E6%98%8E%E4%BA%A4%E9%80%9A%E5%A4%A7%E5%AD%B8%E5%85%89%E5%BE%A9%E6%A0%A1%E5%8D%80%E5%B7%A5%E7%A8%8B%E4%B8%89%E9%A4%A8" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
         </address>
-        <p class="join__people">Want to know who you would work with? Meet everyone on the <a href="{{ "/people/" | relURL }}">People page</a>.</p>
       </div>
     </section>
   </main>

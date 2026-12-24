@@ -60,7 +60,7 @@
       <div class="profile-head">
         <img id="profile-photo" class="profile-photo" src="{{ partial "haix/image-url.html" $photo }}" alt="{{ $name }}" onerror="this.onerror=null;this.src='{{ "/images/people/people-placeholder.webp" | relURL }}';">
         <div class="profile-intro">
-          <h1 id="profile-name" class="profile-name">{{ $name }}</h1>
+          <h1 id="profile-name" class="profile-name"{{ partial "haix/lang.html" $name | safeHTMLAttr }}>{{ $name }}</h1>
           <p id="profile-meta" class="people-meta">{{ partial "haix/person-meta.html" (dict "role" .Params.role "degree" .Params.degree "year" .Params.year) }}</p>
           <p id="profile-desc" class="people-desc"{{ if not $profileSummary }} hidden{{ end }}>{{ $profileSummary }}</p>
           <div id="profile-links">
@@ -69,10 +69,10 @@
         </div>
       </div>
       <div id="profile-tags" class="profile-topics"{{ if not $realTags }} hidden{{ end }}>
-        {{ if $realTags }}<h2 class="profile-label">Topics</h2><ul>{{ range $realTags }}<li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ lower . | urlquery }}">{{ . }}{{ with index site.Data.topic_labels (lower .) }} <span class="topic__gloss">{{ . }}</span>{{ end }}</a></li>{{ end }}</ul>{{ end }}
+        {{ if $realTags }}<h2 class="profile-label">Topics</h2><ul>{{ range $realTags }}<li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ lower . | urlquery }}"><span{{ partial "haix/lang.html" . | safeHTMLAttr }}>{{ . }}</span>{{ with index site.Data.topic_labels (lower .) }} <span class="topic__gloss">{{ . }}</span>{{ end }}</a></li>{{ end }}</ul>{{ end }}
       </div>
       <div id="profile-content" class="profile-content">
-        {{- if not (in .RawContent "Profile details will be updated soon.") }}{{ if ne (trim .RawContent " \n") (trim $profileSummary " \n") }}{{ if not (hasPrefix (trim .RawContent " \n") "#") }}<h2 class="profile-label">{{ if in (lower .Params.role) "alumni" }}Thesis{{ else }}About{{ end }}</h2>{{ end }}{{ .Content }}{{ end }}{{ end -}}
+        {{- if not (in .RawContent "Profile details will be updated soon.") }}{{ if ne (trim (replaceRE `\s+` " " .RawContent) " ") (trim (replaceRE `\s+` " " $profileSummary) " ") }}{{ if not (hasPrefix (trim .RawContent " \n") "#") }}<h2 class="profile-label">{{ if in (lower .Params.role) "alumni" }}Thesis{{ else }}About{{ end }}</h2>{{ end }}{{ .Content }}{{ end }}{{ end -}}
       </div>
       <div id="profile-publications" class="profile-publications"{{ if not $profilePublications }} hidden{{ end }}>
         {{ if $profilePublications }}

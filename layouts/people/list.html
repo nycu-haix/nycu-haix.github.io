@@ -1,13 +1,7 @@
 <!DOCTYPE html>
 <html lang="{{ .Site.Language.Lang | default "en" }}">
 {{ $people := .Pages.ByTitle }}
-{{ $baseDesc := .Description | default "People of Human-AI & Creative Computing (HAIX) Lab at NYCU." }}
-{{ $peoplePreviewItems := slice }}
-{{ range $people }}
-  {{ $peoplePreviewItems = $peoplePreviewItems | append (partial "people-preview-description.html" .) }}
-{{ end }}
-{{ $desc := $baseDesc }}
-{{ if gt (len $peoplePreviewItems) 0 }}{{ $desc = printf "%s %s" $baseDesc (delimit $peoplePreviewItems " || ") }}{{ end }}
+{{ $desc := .Description | default "People of Human-AI & Creative Computing (HAIX) Lab at NYCU." }}
 {{ $peopleItems := slice }}
 {{ range $index, $people := $people }}
   {{ $peopleItems = $peopleItems | append (dict "@type" "ListItem" "position" (add $index 1) "url" $people.Permalink "name" $people.Title) }}
@@ -32,10 +26,10 @@
         <label class="field field--topic"><span class="field__label">Topic</span><select name="topic"></select></label>
         <p class="toolbar__status" role="status"></p>
         <button type="reset" class="link-button" hidden>Clear</button>
+        <nav class="jump" id="people-jump" aria-label="Jump to group"></nav>
       </div>
       <div class="people-filter-chips" role="group" aria-label="Filter by topic"></div>
     </form>
-    <nav class="jump" id="people-jump" aria-label="Jump to group"></nav>
     <div id="people-list" class="people-directory">{{ partial "haix/people-sections.html" . }}</div>
     <p id="people-empty" class="empty-note" hidden>Nobody matches this search. <button type="button" class="link-button" data-clear-people>Show everyone</button></p>
   </main>

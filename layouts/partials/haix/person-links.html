@@ -1,9 +1,9 @@
 {{- if or .email .github .orcid .scholar .website -}}
 <div class="people-links">
   {{- with .email }}<a class="people-link" href="mailto:{{ . }}">Email</a>{{ end -}}
-  {{- with .github }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">GitHub</a>{{ end -}}
-  {{- with .orcid }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">ORCID</a>{{ end -}}
-  {{- with .scholar }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Google Scholar</a>{{ end -}}
-  {{- with .website }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Website</a>{{ end -}}
+  {{- with findRE `^https?://\S+$` .github 1 }}{{ with index . 0 }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">GitHub</a>{{ end }}{{ end -}}
+  {{- with findRE `^https?://\S+$` .orcid 1 }}{{ with index . 0 }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">ORCID</a>{{ end }}{{ end -}}
+  {{- with findRE `^https?://\S+$` .scholar 1 }}{{ with index . 0 }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Scholar</a>{{ end }}{{ end -}}
+  {{- with findRE `^https?://\S+$` .website 1 }}{{ with index . 0 }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Website</a>{{ end }}{{ end -}}
 </div>
 {{- end -}}
