@@ -26,14 +26,15 @@
   <h2 id="people-section-{{ $section.key }}" class="people-section-title">{{ $section.title }} <span class="people-section-count">{{ len $members }}</span></h2>
   <div class="people-section-grid">
     {{- range $members }}{{ $p := .person }}
-    {{- $tagKeys := slice }}{{ range $p.tags }}{{ $tagKeys = $tagKeys | append (lower .) }}{{ end }}
-    <article class="people-card" data-username="{{ $p.username }}" data-people-tags="{{ delimit $tagKeys "|" }}" data-search="{{ lower (printf "%s %s %s %s %s" $p.name $p.username $p.role $p.year (delimit ($p.tags | default slice) " ")) }}">
+    {{- $tagKeys := slice }}{{ $glosses := slice }}{{ range $p.tags }}{{ $tagKeys = $tagKeys | append (lower .) }}{{ with index site.Data.topic_labels (lower .) }}{{ $glosses = $glosses | append . }}{{ end }}{{ end }}
+    <article class="people-card" data-username="{{ $p.username }}" data-people-tags="{{ delimit $tagKeys "|" }}" data-search="{{ lower (printf "%s %s %s %s %s %s" $p.name $p.username $p.role $p.year (delimit ($p.tags | default slice) " ") (delimit $glosses " ")) }}">
       <a class="people-open-photo" href="{{ printf "/people/%s/" $p.username | relURL }}" tabindex="-1" aria-hidden="true"><img src="{{ partial "haix/image-url.html" ($p.photo | default "/images/people/people-placeholder.webp") }}" alt="" width="96" height="96" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='{{ "/images/people/people-placeholder.webp" | relURL }}';"></a>
       <div class="people-card__body">
         <h3 class="people-name"><a class="people-open-name" href="{{ printf "/people/%s/" $p.username | relURL }}">{{ $p.name }}</a></h3>
         <p class="people-meta">{{ partial "haix/person-meta.html" $p }}</p>
         {{- with $p.description }}<p class="people-desc">{{ . }}</p>{{ end }}
         {{- with $p.tags }}<p class="people-topics">{{ delimit . " · " }}</p>{{ end }}
+        {{- if eq $section.key "advisor" }}{{ partial "haix/person-links.html" $p }}{{ end }}
       </div>
     </article>
     {{- end }}

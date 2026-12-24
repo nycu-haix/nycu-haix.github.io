@@ -59,6 +59,10 @@ h4 {
   margin: 0;
   font-weight: 700;
   line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.hero h1 {
   text-wrap: balance;
 }
 
@@ -192,8 +196,7 @@ select {
   min-height: 2.75rem;
   padding: 0 0.85rem;
   color: var(--ink);
-  font-family: var(--mono);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   text-decoration: none;
 }
 
@@ -285,7 +288,7 @@ select {
 }
 
 .link-button {
-  padding: 0 0.25rem;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--link);
@@ -317,6 +320,59 @@ select {
 .empty-note {
   padding: 1.5rem 0;
   color: var(--ink-soft);
+}
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: -0.5rem 0 1.25rem;
+}
+
+.jump a {
+  color: var(--ink-soft);
+  line-height: 2.75rem;
+  text-decoration: none;
+}
+
+.jump__label {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.page-head + .jump:not(:has(a + a)) {
+  display: none;
+}
+
+.active-topics {
+  margin-top: 2rem;
+}
+
+.active-topics p {
+  color: var(--ink-soft);
+}
+
+.active-topics ul,
+.profile-topics ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.active-topics ul {
+  margin-top: 0.6rem;
+}
+
+.topic__gloss {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+[aria-pressed="true"] .topic__gloss {
+  color: inherit;
 }
 
 /* Home ---------------------------------------------------------------- */
@@ -385,6 +441,14 @@ select {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 1.75rem 3rem;
+}
+
+.ledger--join {
+  margin: 1.5rem calc(var(--gutter) * -1) 0;
+  padding: 2.5rem var(--gutter);
+  border-top: 0;
+  border-radius: 12px;
+  background: var(--wash);
 }
 
 .standing-notice + .standing-notice {
@@ -606,6 +670,10 @@ select {
   padding-bottom: 1.75rem;
 }
 
+.field--topic {
+  display: none;
+}
+
 .people-filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -649,7 +717,11 @@ select {
 
 .people-topics-more {
   min-height: 2.5rem;
-  padding-inline: 0.5rem;
+  padding-inline: 0;
+}
+
+#people-jump {
+  margin-top: -0.75rem;
 }
 
 .people-directory .people-section {
@@ -750,8 +822,14 @@ select {
   height: 8rem;
 }
 
+.people-directory .people-section--advisor .people-links {
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
+}
+
 .people-directory .people-section--advisor .people-section-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .people-directory .people-section--advisor .people-name {
@@ -759,10 +837,6 @@ select {
 }
 
 /* Profile: page and dialog share this ------------------------------------------- */
-
-.page--profile {
-  max-width: 62rem;
-}
 
 .breadcrumb {
   display: flex;
@@ -786,9 +860,13 @@ select {
 
 .profile-head {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  gap: 1.75rem;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  gap: 1.75rem 2.5rem;
   align-items: center;
+}
+
+.page--profile :is(.profile-topics, .profile-content, .profile-publications) {
+  margin-left: calc(var(--label) + 2.5rem);
 }
 
 .profile-photo {
@@ -834,15 +912,6 @@ select {
 .profile-content:not(:empty),
 .profile-publications {
   margin-top: 2rem;
-}
-
-.profile-topics ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .profile-content {
@@ -975,6 +1044,7 @@ select {
 }
 
 .people-modal .profile-head {
+  gap: 1.75rem;
   grid-template-columns: 9rem minmax(0, 1fr);
 }
 
@@ -1096,12 +1166,12 @@ select {
 
   .menu {
     gap: 0;
-    margin-right: -0.6rem;
+    margin-right: -0.5rem;
   }
 
   .menu a {
-    padding: 0 0.6rem;
-    font-size: 0.9rem;
+    padding: 0 0.5rem;
+    font-size: 1rem;
   }
 
   .page {
@@ -1120,6 +1190,37 @@ select {
   .ledger {
     grid-template-columns: minmax(0, 1fr);
     padding: 1.75rem 0;
+  }
+
+  .ledger--join {
+    padding-inline: var(--gutter);
+    border-radius: 0;
+  }
+
+  .page--profile :is(.profile-topics, .profile-content, .profile-publications) {
+    margin-left: 0;
+  }
+
+  .notice {
+    padding: 0.75rem 1rem 0.25rem;
+  }
+
+  .notice span {
+    display: block;
+    line-height: 1.45;
+  }
+
+  /* at this size a figure is unreadable and squeezes the title */
+  .ledger--year .publication-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger--year .publication-thumb {
+    display: none;
+  }
+
+  .active-topics {
+    margin-top: 1.5rem;
   }
 
   .ledger__head {
@@ -1189,8 +1290,34 @@ select {
     padding-bottom: 1.25rem;
   }
 
-  .people-filter-chip {
-    padding: 0 0.7rem;
+  .people-filter-chips {
+    display: none;
+  }
+
+  .field--topic {
+    display: flex;
+    flex: 1 1 12rem;
+  }
+
+  #people-jump {
+    margin: -0.25rem 0 0.75rem;
+  }
+
+  .page-head + .jump:not(:has(a + a)) {
+    display: flex;
+  }
+
+  /* one swipeable row, bleeding off the right edge to show there is more */
+  .active-topics ul {
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 0.25rem var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .active-topics .topic {
+    white-space: nowrap;
   }
 
   .people-directory .people-section {
@@ -1204,15 +1331,6 @@ select {
 
   .people-directory .people-section-title {
     position: static;
-  }
-
-  .toolbar__status {
-    min-height: 0;
-  }
-
-  .publications__head .toolbar__status,
-  .toolbar__status:has(+ .link-button:not([hidden])) {
-    min-height: 2.75rem;
   }
 
   .people-directory .people-section-grid,
@@ -1233,6 +1351,7 @@ select {
 
   .people-directory .people-section--advisor .people-card {
     grid-template-columns: 6rem minmax(0, 1fr);
+    align-items: start;
   }
 
   .people-directory .people-section--advisor .people-card img {
@@ -1244,6 +1363,10 @@ select {
   .people-modal .profile-head {
     grid-template-columns: 6.5rem minmax(0, 1fr);
     gap: 1rem;
+  }
+
+  .profile-head {
+    row-gap: 0.2rem;
   }
 
   .profile-head > .profile-intro {
@@ -1301,14 +1424,16 @@ select {
   }
 }
 
-@media (max-width: 345px) {
-  .menu a {
-    padding: 0 0.4rem;
-    font-size: 0.85rem;
+@media (max-width: 375px) {
+  .brand-lab {
+    display: none;
   }
+}
 
+/* the logo link keeps its accessible name */
+@media (max-width: 345px) {
   .brand-short {
-    font-size: 0.85rem;
+    display: none;
   }
 }
 

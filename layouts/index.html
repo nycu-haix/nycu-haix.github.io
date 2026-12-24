@@ -102,6 +102,7 @@
       <h2 id="research-title">Research</h2>
       <div class="ledger__body">
         <div id="research-list">{{ partial "haix/research-areas.html" (dict "items" $researchItems "level" "h3") }}</div>
+        {{ partial "haix/active-topics.html" (dict "limit" 6) }}
       </div>
     </section>
 
@@ -129,7 +130,7 @@
       </div>
     </section>
 
-    <section id="join" class="ledger" aria-labelledby="join-title">
+    <section id="join" class="ledger ledger--join" aria-labelledby="join-title">
       <h2 id="join-title">Join &amp; visit</h2>
       <div class="ledger__body join">
         <div id="standing-news" class="join__call">

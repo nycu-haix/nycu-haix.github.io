@@ -47,9 +47,14 @@
   {{ partial "haix/header.html" (dict "current" "research") }}
   <main id="main-content" class="page">
     <div class="page-head"><h1>Research</h1></div>
+    <nav class="jump" aria-label="On this page">
+      {{ if $regularPubs }}<a href="#publications"><span class="jump__label">Publications</span> {{ len $regularPubs }}</a>{{ end }}
+      {{ if $lateBreakingPubs }}<a href="#late-breaking-work"><span class="jump__label">Late-breaking work</span> {{ len $lateBreakingPubs }}</a>{{ end }}
+    </nav>
 
     <section id="research-areas" aria-label="Research areas">
       <div id="research-list">{{ partial "haix/research-areas.html" (dict "items" $researchItems "level" "h2") }}</div>
+      {{ partial "haix/active-topics.html" (dict "limit" 8) }}
     </section>
 
     {{ if $regularPubs }}

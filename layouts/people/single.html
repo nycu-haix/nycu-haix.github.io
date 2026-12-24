@@ -64,23 +64,15 @@
           <p id="profile-meta" class="people-meta">{{ partial "haix/person-meta.html" (dict "role" .Params.role "degree" .Params.degree "year" .Params.year) }}</p>
           <p id="profile-desc" class="people-desc"{{ if not $profileSummary }} hidden{{ end }}>{{ $profileSummary }}</p>
           <div id="profile-links">
-            {{ if or .Params.email .Params.github .Params.orcid .Params.scholar .Params.website }}
-            <div class="people-links">
-              {{ with .Params.email }}<a class="people-link" href="mailto:{{ . }}">Email</a>{{ end }}
-              {{ with .Params.github }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">GitHub</a>{{ end }}
-              {{ with .Params.orcid }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">ORCID</a>{{ end }}
-              {{ with .Params.scholar }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Google Scholar</a>{{ end }}
-              {{ with .Params.website }}<a class="people-link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Website</a>{{ end }}
-            </div>
-            {{ end }}
+            {{ partial "haix/person-links.html" (dict "email" .Params.email "github" .Params.github "orcid" .Params.orcid "scholar" .Params.scholar "website" .Params.website) }}
           </div>
         </div>
       </div>
       <div id="profile-tags" class="profile-topics"{{ if not $realTags }} hidden{{ end }}>
-        {{ if $realTags }}<h2 class="profile-label">Topics</h2><ul>{{ range $realTags }}<li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ lower . | urlquery }}">{{ . }}</a></li>{{ end }}</ul>{{ end }}
+        {{ if $realTags }}<h2 class="profile-label">Topics</h2><ul>{{ range $realTags }}<li><a class="topic" href="{{ "/people/" | relURL }}?topic={{ lower . | urlquery }}">{{ . }}{{ with index site.Data.topic_labels (lower .) }} <span class="topic__gloss">{{ . }}</span>{{ end }}</a></li>{{ end }}</ul>{{ end }}
       </div>
       <div id="profile-content" class="profile-content">
-        {{- if not (in .RawContent "Profile details will be updated soon.") }}{{ if ne (trim .RawContent " \n") (trim $profileSummary " \n") }}{{ .Content }}{{ end }}{{ end -}}
+        {{- if not (in .RawContent "Profile details will be updated soon.") }}{{ if ne (trim .RawContent " \n") (trim $profileSummary " \n") }}{{ if not (hasPrefix (trim .RawContent " \n") "#") }}<h2 class="profile-label">{{ if in (lower .Params.role) "alumni" }}Thesis{{ else }}About{{ end }}</h2>{{ end }}{{ .Content }}{{ end }}{{ end -}}
       </div>
       <div id="profile-publications" class="profile-publications"{{ if not $profilePublications }} hidden{{ end }}>
         {{ if $profilePublications }}
@@ -99,6 +91,7 @@
     {{ end }}
   </main>
   {{ partial "haix/footer.html" . }}
+  {{ partial "haix/topic-labels.html" . }}
   <script src="{{ "js/haix.js" | relURL }}?v={{ now.Unix }}" defer></script>
 </body>
 </html>

@@ -47,6 +47,7 @@
   const publicationsByUsername = new Map();
   const builtPeopleOrder = new Map();
   const defaultDocumentTitle = document.title;
+  const topicLabels = readTopicLabels();
   const peopleFilterState = { query: "", topic: "", expanded: false };
   let lastFocusedElementBeforeModal = null;
 
@@ -60,6 +61,23 @@
   setupPeopleFilter();
   setupPeopleModal();
   loadFeeds();
+
+  // Second-language names for topic tags, maintained in data/topic_labels.json.
+  function readTopicLabels() {
+    try {
+      return JSON.parse(byId("topic-labels").textContent);
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function appendTopicLabel(container, topic) {
+    container.append(topic.label);
+    const gloss = topicLabels[topic.key];
+    if (gloss) {
+      container.append(" ", buildText("span", "topic__gloss", gloss));
+    }
+  }
 
   // Every page ships with its content already rendered. The CSV saved with the
   // build feeds the interactive parts; the live sheet only re-renders a list
@@ -964,7 +982,7 @@
     card.className = "people-card";
     card.dataset.username = person.username;
     card.dataset.peopleTags = person.tags.map((tag) => tag.key).join("|");
-    card.dataset.search = [person.name, person.username, person.role, person.year, ...person.tags.map((tag) => tag.label)]
+    card.dataset.search = [person.name, person.username, person.role, person.year, ...person.tags.map((tag) => tag.label), ...person.tags.map((tag) => topicLabels[tag.key] || "")]
       .join(" ")
       .toLowerCase();
 
@@ -999,6 +1017,13 @@
     }
     if (person.tags.length) {
       body.appendChild(buildText("p", "people-topics", person.tags.map((tag) => tag.label).join(" · ")));
+    }
+
+    if (peopleSectionKey(person) === "advisor") {
+      const links = buildPeopleLinks(person);
+      if (links) {
+        body.appendChild(links);
+      }
     }
 
     card.append(photoLink, body);
@@ -1037,6 +1062,7 @@
       clearPeopleFilter();
     });
     document.querySelector("[data-clear-people]").addEventListener("click", clearPeopleFilter);
+    peopleFilter.elements.topic.addEventListener("change", (event) => setPeopleTopic(event.target.value));
     peopleFilter.querySelector(".people-filter-chips").addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) {
@@ -1049,7 +1075,16 @@
       }
       setPeopleTopic(button.dataset.peopleTagKey === peopleFilterState.topic ? "" : button.dataset.peopleTagKey);
     });
+    renderPeopleTopics(readBuiltPeople());
     applyPeopleFilter();
+  }
+
+  // Enough of each person to build the topic filter before (or without) any CSV.
+  function readBuiltPeople() {
+    return Array.from(peopleContainer.querySelectorAll(".people-card")).map((card) => {
+      const topics = card.querySelector(".people-topics");
+      return { tags: parsePeopleTags(topics ? topics.textContent.split(" · ").join(",") : "") };
+    });
   }
 
   function readPeopleFilterFromLocation() {
@@ -1082,7 +1117,7 @@
       button.type = "button";
       button.className = "people-filter-chip";
       button.dataset.peopleTagKey = topic.key;
-      button.append(topic.label);
+      appendTopicLabel(button, topic);
       if (topic.count) {
         const count = document.createElement("span");
         count.className = "people-filter-chip__count";
@@ -1096,6 +1131,17 @@
     more.type = "button";
     more.className = "people-topics-more link-button";
     chips.replaceChildren(...buttons, more);
+
+    // Phones get the same topics as a single select instead of rows of chips.
+    const select = peopleFilter.elements.topic;
+    select.closest(".field").hidden = !topics.length;
+    select.replaceChildren(
+      new Option("All topics", ""),
+      ...topics.map((topic) => new Option(
+        `${[topic.label, topicLabels[topic.key]].filter(Boolean).join(" ")} (${topic.count})`,
+        topic.key
+      ))
+    );
   }
 
   function layoutPeopleTopics() {
@@ -1105,7 +1151,8 @@
       return;
     }
 
-    const limit = window.matchMedia("(max-width: 700px)").matches ? 6 : 11;
+    peopleFilter.elements.topic.value = peopleFilterState.topic;
+    const limit = 11;
     const collapsible = chips.length > limit + 1;
     chips.forEach((chip, index) => {
       const active = chip.dataset.peopleTagKey === peopleFilterState.topic;
@@ -1175,10 +1222,25 @@
     peopleFilter.querySelector("[type=reset]").hidden = !filtering;
     byId("people-empty").hidden = shown > 0;
     layoutPeopleTopics();
+    layoutPeopleJump();
 
     if (options.updateUrl) {
       writeFilterToLocation({ q: peopleFilterState.query.trim(), topic });
     }
+  }
+
+  function layoutPeopleJump() {
+    const jump = byId("people-jump");
+    const sections = Array.from(peopleContainer.querySelectorAll(".people-section:not([hidden])"));
+    jump.hidden = sections.length < 2;
+    jump.replaceChildren(...sections.map((section) => {
+      const heading = section.querySelector(".people-section-title");
+      const link = document.createElement("a");
+      link.href = `#${heading.id}`;
+      const count = heading.querySelector(".people-section-count").textContent;
+      link.append(buildText("span", "jump__label", heading.firstChild.textContent.trim()), " ", count);
+      return link;
+    }));
   }
 
   function searchWords(value) {
@@ -1468,7 +1530,7 @@
         link.className = "topic";
         link.href = `${PEOPLE_LIST_PATH}?topic=${encodeURIComponent(tag.key)}`;
         link.dataset.peopleTagKey = tag.key;
-        link.textContent = tag.label;
+        appendTopicLabel(link, tag);
         item.appendChild(link);
         list.appendChild(item);
       });
@@ -1476,7 +1538,12 @@
     }
 
     const markdown = String(person.profileMarkdown || "").trim();
-    part("content").replaceChildren(...(markdown ? [parseMarkdownToFragment(markdown)] : []));
+    const content = part("content");
+    content.replaceChildren(...(markdown ? [parseMarkdownToFragment(markdown)] : []));
+    if (markdown && !markdown.startsWith("#")) {
+      const label = peopleSectionKey(person) === "alumni" ? "Thesis" : "About";
+      content.prepend(buildText(`h${level}`, "profile-label", label));
+    }
     fillProfilePublications(part("publications"), person, level);
   }
 
@@ -1741,7 +1808,9 @@
   }
 
   function composePeopleMeta(person) {
-    return [person.role, person.degree, person.year].filter(Boolean).join(" · ") || "Member";
+    // The sheet stores the admission year.
+    const cohort = person.year ? `${person.year} cohort` : "";
+    return [person.role, person.degree, cohort].filter(Boolean).join(" · ") || "Member";
   }
 
   function buildPeopleLinks(people) {

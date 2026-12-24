@@ -1,3 +1,5 @@
 {{- $parts := slice -}}
-{{- range slice .role .degree .year }}{{ with . }}{{ $parts = $parts | append . }}{{ end }}{{ end -}}
+{{- range slice .role .degree }}{{ with . }}{{ $parts = $parts | append . }}{{ end }}{{ end -}}
+{{- /* The sheet stores the admission year */ -}}
+{{- with .year }}{{ $parts = $parts | append (printf "%v cohort" .) }}{{ end -}}
 {{- delimit $parts " · " | default "Member" -}}

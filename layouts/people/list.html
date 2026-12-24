@@ -29,11 +29,13 @@
     <form class="people-toolbar" id="people-filter" role="search" aria-label="Filter people" hidden>
       <div class="toolbar">
         <label class="field field--search"><span class="field__label">Search by name, role or topic</span><input type="search" name="q" autocomplete="off" enterkeyhint="search"></label>
+        <label class="field field--topic"><span class="field__label">Topic</span><select name="topic"></select></label>
         <p class="toolbar__status" role="status"></p>
         <button type="reset" class="link-button" hidden>Clear</button>
       </div>
       <div class="people-filter-chips" role="group" aria-label="Filter by topic"></div>
     </form>
+    <nav class="jump" id="people-jump" aria-label="Jump to group"></nav>
     <div id="people-list" class="people-directory">{{ partial "haix/people-sections.html" . }}</div>
     <p id="people-empty" class="empty-note" hidden>Nobody matches this search. <button type="button" class="link-button" data-clear-people>Show everyone</button></p>
   </main>
@@ -58,6 +60,7 @@
     </div>
   </div>
 
+  {{ partial "haix/topic-labels.html" . }}
   <script src="{{ "js/haix.js" | relURL }}?v={{ now.Unix }}" defer></script>
 </body>
 </html>
