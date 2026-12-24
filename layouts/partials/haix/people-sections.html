@@ -10,7 +10,7 @@
       <a class="people-open-photo" href="{{ printf "/people/%s/" $p.username | relURL }}" tabindex="-1" aria-hidden="true"><img src="{{ partial "haix/image-url.html" ($p.photo | default "/images/people/people-placeholder.webp") }}" alt="" width="96" height="96" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='{{ "/images/people/people-placeholder.webp" | relURL }}';"></a>
       <div class="people-card__body">
         <h3 class="people-name"{{ partial "haix/lang.html" $p.name | safeHTMLAttr }}><a class="people-open-name" href="{{ printf "/people/%s/" $p.username | relURL }}">{{ $p.name }}</a></h3>
-        <p class="people-meta">{{ partial "haix/person-meta.html" $p }}</p>
+        <p class="people-meta">{{ partial "haix/person-meta.html" (merge $p (dict "short" true)) }}</p>
         {{- with $p.description }}<p class="people-desc">{{ . }}</p>{{ end }}
         {{- with $p.tags }}<p class="people-topics">{{ range $i, $t := . }}{{ if $i }} · {{ end }}<span{{ partial "haix/lang.html" $t | safeHTMLAttr }}>{{ $t }}</span>{{ end }}</p>{{ end }}
         {{- if eq $section.key "advisor" }}{{ partial "haix/person-links.html" $p }}{{ end }}

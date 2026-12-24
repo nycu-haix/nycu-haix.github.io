@@ -1,5 +1,5 @@
 {{- $parts := slice -}}
 {{- range slice .role .degree }}{{ with . }}{{ $parts = $parts | append . }}{{ end }}{{ end -}}
-{{- /* The sheet stores the admission year */ -}}
-{{- with .year }}{{ $parts = $parts | append (printf "%v cohort" .) }}{{ end -}}
+{{- /* The sheet stores the admission year; profiles spell that out, list rows (short) do not */ -}}
+{{- with .year }}{{ $parts = $parts | append (cond (eq $.short true) (printf "%v" .) (printf "%v cohort" .)) }}{{ end -}}
 {{- delimit $parts " · " | default "Member" -}}

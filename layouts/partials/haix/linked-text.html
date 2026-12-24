@@ -1,8 +1,22 @@
-{{- /* Sheet text is untrusted: escape everything, then allow [label](https://…), bare http(s) URLs and emails.
-       Keep in step with appendLinksForLine() in haix.js. */ -}}
-{{- $t := . | htmlEscape -}}
-{{- $t = replaceRE `\[([^\]]+)\]\((https://nycu-haix\.github\.io[^\s)]*)\)` `<a href="$2">$1</a>` $t -}}
-{{- $t = replaceRE `\[([^\]]+)\]\((https?://[^\s)]+)\)` `<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>` $t -}}
-{{- $t = replaceRE `(^|[\s(])(https?://[^\s<]*[^\s<.,;:!?)])` `$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>` $t -}}
-{{- $t = replaceRE `(^|[\s(])([^\s@<>()&;"]+@[^\s@<>()&;"]+\.[A-Za-z]{2,})` `$1<a href="mailto:$2">$2</a>` $t -}}
-{{- replaceRE `\r?\n` `<br>` $t | safeHTML -}}
+{{- /* Sheet text is untrusted. Split it once into plain text and links ([label](https://…), bare http(s) URLs,
+       emails), then print every piece through Hugo's own escaping. Nothing here is marked safe.
+       Keep the pattern in step with appendLinksForLine() in haix.js. */ -}}
+{{- $mark := "\uE000" -}}
+{{- $link := `\[[^\[\]]+\]\(https?://[^\s)]+\)|https?://[^\s<>"']*[^\s<>"'.,;:!?)]|[^\s@<>()\[\]&;"']+@[^\s@<>()\[\]&;"']+\.[A-Za-z]{2,}` -}}
+{{- range $n, $line := split (replaceRE `\r\n?` "\n" (replaceRE $mark "" .)) "\n" -}}
+  {{- if $n }}<br>{{ end -}}
+  {{- $links := findRE $link $line -}}
+  {{- range $i, $text := split (replaceRE $link $mark $line) $mark -}}
+    {{- if $i -}}
+      {{- $raw := index $links (sub $i 1) -}}
+      {{- $url := $raw }}{{ $label := $raw -}}
+      {{- if hasPrefix $raw "[" -}}
+        {{- $label = replaceRE `^\[([^\]]+)\].*$` "$1" $raw }}{{ $url = replaceRE `^\[[^\]]+\]\((.*)\)$` "$1" $raw -}}
+      {{- end -}}
+      {{- if not (hasPrefix $url "http") -}}<a href="mailto:{{ $url }}">{{ $label }}</a>
+      {{- else if hasPrefix $url "https://nycu-haix.github.io/" -}}<a href="{{ $url }}">{{ $label }}</a>
+      {{- else -}}<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $label }}</a>{{ end -}}
+    {{- end -}}
+    {{- $text -}}
+  {{- end -}}
+{{- end -}}

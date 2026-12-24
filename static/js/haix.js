@@ -1016,7 +1016,7 @@
     nameLink.href = buildPeoplePath(person.username);
     nameLink.textContent = person.name;
     name.appendChild(nameLink);
-    body.append(name, buildText("p", "people-meta", composePeopleMeta(person)));
+    body.append(name, buildText("p", "people-meta", composePeopleMeta(person, true)));
 
     if (person.description) {
       body.appendChild(buildText("p", "people-desc", person.description));
@@ -1488,7 +1488,7 @@
 
     const wasHidden = peopleModal.hidden;
     // Refilling an unchanged profile would drop keyboard focus inside it.
-    const signature = JSON.stringify([person, publicationsByUsername.get(person.username)]);
+    const signature = profileSignature(person);
     if (wasHidden || signature !== openProfileSignature) {
       fillProfile("people-modal", person, 3);
       openProfileSignature = signature;
@@ -1508,6 +1508,10 @@
     if (pushHistory) {
       history.pushState({ openedFromList: true }, "", buildPeoplePath(person.username));
     }
+  }
+
+  function profileSignature(person) {
+    return JSON.stringify([person, publicationsByUsername.get(person.username)]);
   }
 
   function isModifiedClick(event) {
@@ -1837,10 +1841,10 @@
     researchContainer.replaceChildren(list);
   }
 
-  function composePeopleMeta(person) {
-    // The sheet stores the admission year.
-    const cohort = person.year ? `${person.year} cohort` : "";
-    return [person.role, person.degree, cohort].filter(Boolean).join(" · ") || "Member";
+  // The sheet stores the admission year; profiles spell that out, list rows stay short.
+  function composePeopleMeta(person, short = false) {
+    const year = person.year && !short ? `${person.year} cohort` : person.year;
+    return [person.role, person.degree, year].filter(Boolean).join(" · ") || "Member";
   }
 
   function buildPeopleLinks(people) {
@@ -1938,8 +1942,9 @@
 
   function refreshOpenPeopleModalPublications() {
     const person = peopleModal && !peopleModal.hidden ? peopleByUsername.get(peopleModal.dataset.people) : null;
-    if (person) {
+    if (person && profileSignature(person) !== openProfileSignature) {
       fillProfilePublications(byId("people-modal-publications"), person, 3);
+      openProfileSignature = profileSignature(person);
     }
   }
 
@@ -2095,7 +2100,7 @@
   }
 
   function appendLinksForLine(container, line) {
-    const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s]+)|([^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,})/gi;
+    const pattern = /\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)])|([^\s@<>()[\]&;"']+@[^\s@<>()[\]&;"']+\.[A-Za-z]{2,})/g;
     let cursor = 0;
     let match;
 
@@ -2115,13 +2120,7 @@
         mail.textContent = match[4];
         container.appendChild(mail);
       } else {
-        const plainUrl = match[3];
-        const split = splitTrailingPunctuation(plainUrl);
-        container.appendChild(buildExternalLink(split.url, split.url));
-
-        if (split.trailing) {
-          container.appendChild(document.createTextNode(split.trailing));
-        }
+        container.appendChild(buildExternalLink(match[3], match[3]));
       }
 
       cursor = start + matchText.length;
@@ -2130,14 +2129,6 @@
     if (cursor < line.length) {
       container.appendChild(document.createTextNode(line.slice(cursor)));
     }
-  }
-
-  function splitTrailingPunctuation(url) {
-    const matched = String(url || "").match(/^(.*?)([.,;:!?)]*)$/);
-    return {
-      url: matched ? matched[1] : String(url || ""),
-      trailing: matched ? matched[2] : ""
-    };
   }
 
   function buildExternalLink(url, text) {

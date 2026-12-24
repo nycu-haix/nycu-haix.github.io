@@ -83,6 +83,7 @@ Recommended config for this project:
 Pages are rendered from the saved data, then updated in the browser only when the live sheet differs. If the sheet is
 unreachable or takes longer than 8 seconds, the saved copy stays and a notice offers to try again.
 After editing a CSV under `static/data/` by hand, run `python3 scripts/sync_sheet.py` so the rendered pages match it.
+The Google Sheet stays the source of truth: the live sheet and the weekly sync override hand edits to these files.
 
 Important:
 - Use `.../export?format=csv&gid=...` URLs, not `gviz` URLs.
