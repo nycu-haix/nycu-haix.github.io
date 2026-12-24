@@ -219,7 +219,7 @@
     if (profilePage && changed) {
       refreshProfilePage();
     }
-    refreshOpenPeopleModalPublications();
+    refreshOpenPeopleModal();
   }
 
   function useNews(rows, changed) {
@@ -1940,10 +1940,10 @@
     });
   }
 
-  function refreshOpenPeopleModalPublications() {
+  function refreshOpenPeopleModal() {
     const person = peopleModal && !peopleModal.hidden ? peopleByUsername.get(peopleModal.dataset.people) : null;
     if (person && profileSignature(person) !== openProfileSignature) {
-      fillProfilePublications(byId("people-modal-publications"), person, 3);
+      fillProfile("people-modal", person, 3);
       openProfileSignature = profileSignature(person);
     }
   }

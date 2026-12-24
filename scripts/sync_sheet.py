@@ -492,9 +492,11 @@ def normalize_news(rows: list[dict]) -> list[dict]:
 
 def normalize_news_date(value: str) -> str:
     """`2026/9/7` or `September 7, 2026` become `2026-09-07`; anything else is kept."""
-    for pattern in ("%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y"):
+    words = re.sub(r"\bSept\b", "Sep", re.sub(r"[.,]", " ", value))
+    words = " ".join(words.split())
+    for pattern in ("%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
         try:
-            return datetime.strptime(value.strip(), pattern).strftime("%Y-%m-%d")
+            return datetime.strptime(words, pattern).strftime("%Y-%m-%d")
         except ValueError:
             continue
     match = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", value.strip())

@@ -2,7 +2,7 @@
        emails), then print every piece through Hugo's own escaping. Nothing here is marked safe.
        Keep the pattern in step with appendLinksForLine() in haix.js. */ -}}
 {{- $mark := "\uE000" -}}
-{{- $link := `\[[^\[\]]+\]\(https?://[^\s)]+\)|https?://[^\s<>"']*[^\s<>"'.,;:!?)]|[^\s@<>()\[\]&;"']+@[^\s@<>()\[\]&;"']+\.[A-Za-z]{2,}` -}}
+{{- $link := `\[[^\[\]]+\]\(https?://[^\s\p{Z}\x{FEFF}\v)]+\)|https?://[^\s\p{Z}\x{FEFF}\v<>"']*[^\s\p{Z}\x{FEFF}\v<>"'.,;:!?)]|[^\s\p{Z}\x{FEFF}\v@<>()\[\]&;"']+@[^\s\p{Z}\x{FEFF}\v@<>()\[\]&;"']+\.[A-Za-z]{2,}` -}}
 {{- range $n, $line := split (replaceRE `\r\n?` "\n" (replaceRE $mark "" .)) "\n" -}}
   {{- if $n }}<br>{{ end -}}
   {{- $links := findRE $link $line -}}
@@ -13,8 +13,8 @@
       {{- if hasPrefix $raw "[" -}}
         {{- $label = replaceRE `^\[([^\]]+)\].*$` "$1" $raw }}{{ $url = replaceRE `^\[[^\]]+\]\((.*)\)$` "$1" $raw -}}
       {{- end -}}
-      {{- if not (hasPrefix $url "http") -}}<a href="mailto:{{ $url }}">{{ $label }}</a>
-      {{- else if hasPrefix $url "https://nycu-haix.github.io/" -}}<a href="{{ $url }}">{{ $label }}</a>
+      {{- if not (findRE `^https?://` $url) -}}<a href="mailto:{{ $url }}">{{ $label }}</a>
+      {{- else if findRE `^https://nycu-haix\.github\.io(/|$)` $url -}}<a href="{{ $url }}">{{ $label }}</a>
       {{- else -}}<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $label }}</a>{{ end -}}
     {{- end -}}
     {{- $text -}}
