@@ -156,7 +156,7 @@ body.labmem-page::after {
   display: grid;
   place-items: center;
   justify-self: center;
-  width: min(92vw, 30rem);
+  width: min(100%, 30rem);
   margin-top: 0.08rem;
   padding: 0.5rem 0.58rem;
   border-radius: 18px;
@@ -282,13 +282,69 @@ body.labmem-page::after {
 
 
 .labmem-page .people-grid {
+  max-width: 72.2rem;
+  margin-inline: auto;
+}
+
+.labmem-page .people-section {
+  margin-top: 2.3rem;
+}
+
+.labmem-page .people-section-title {
+  margin: 0 0 1rem;
+  font-size: 1.55rem;
+  text-align: center;
+}
+
+.labmem-page .people-section-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1rem 0.9rem;
+}
+
+.labmem-page .people-name {
+  margin: 0.1rem 0 0.4rem;
+  font-size: 1.1rem;
+}
+
+.labmem-page .people-open-name {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.labmem-page .meter-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--labmem-muted);
+}
+
+.labmem-page .meter-restore {
+  min-height: 2.75rem;
+  margin-top: 0.6rem;
+  padding: 0 1.1rem;
+  border: 1px solid rgba(255, 184, 113, 0.5);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--labmem-main-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.labmem-page .meter-restore:hover {
+  background: rgba(255, 184, 113, 0.12);
+}
+
+.labmem-page .meter-restore[hidden] {
+  display: none;
 }
 
 .labmem-page .people-card {
   position: relative;
+  display: block;
   width: 13.8rem;
   flex: 0 1 13.8rem;
+  text-align: center;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -339,16 +395,16 @@ body.labmem-page::after {
 }
 
 .labmem-page .people-card img {
+  display: inline-block;
   width: 9.8rem;
-  margin-top: 0.6rem;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin: 0.6rem 0 0.5rem;
   border-radius: 10px;
   border: 0;
   filter: sepia(0.18) saturate(0.86) contrast(1.06);
   box-shadow: 0 0 18px rgba(255, 145, 61, 0.22);
-}
-
-.labmem-page .people-open-photo {
-  cursor: default;
 }
 
 .labmem-page .people-meta {
@@ -363,17 +419,9 @@ body.labmem-page::after {
   letter-spacing: 0.04em;
 }
 
-.labmem-page .dossier-label {
-  min-width: 4.6rem;
-  text-align: right;
-  color: rgba(255, 214, 164, 0.74);
-  letter-spacing: 0.1em;
-}
-
-.labmem-page .people-tags,
-.labmem-page .people-desc,
-.labmem-page .people-links,
-.labmem-page .people-filter-bar {
+.labmem-page .people-section-count,
+.labmem-page .people-topics,
+.labmem-page .people-desc {
   display: none;
 }
 
@@ -409,7 +457,7 @@ body.labmem-page::after {
   text-shadow: 0 0 6px rgba(255, 145, 61, 0.14);
 }
 
-.labmem-page .people-card.worldline-hidden h4,
+.labmem-page .people-card.worldline-hidden .people-name,
 .labmem-page .people-card.worldline-hidden .people-meta,
 .labmem-page .people-card.worldline-hidden .people-open-name {
   color: rgba(247, 223, 190, 0.14);
@@ -593,7 +641,7 @@ body.labmem-page.is-unstable-sweep .people-card {
   }
 
   .labmem-page .meter-crt-shell {
-    width: min(95vw, 27rem);
+    width: min(100%, 27rem);
     padding: 0.34rem 0.4rem;
     border-radius: 16px;
   }
@@ -621,12 +669,8 @@ body.labmem-page.is-unstable-sweep .people-card {
 }
 
 @media screen and (max-width: 520px) {
-  .labmem-page .dossier-label {
-    min-width: 3.8rem;
-  }
-
   .labmem-page .meter-crt-shell {
-    width: min(96vw, 22.5rem);
+    width: min(100%, 22.5rem);
     border-radius: 14px;
     padding: 0.26rem 0.28rem;
   }
@@ -662,5 +706,35 @@ body.labmem-page.is-unstable-sweep .people-card {
 @media screen and (max-width: 360px) {
   .labmem-page .people-card {
     flex-basis: 100%;
+  }
+}
+
+.labmem-page .site-header,
+.labmem-page .site-header__inner {
+  border: 0;
+  background: transparent;
+}
+
+.labmem-page .site-header {
+  position: relative;
+  z-index: 3;
+}
+
+.labmem-page .page {
+  position: relative;
+  z-index: 3;
+}
+
+.labmem-page .menu a {
+  text-transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .labmem-page *,
+  body.labmem-page,
+  body.labmem-page::after,
+  body.labmem-page .meter-value::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

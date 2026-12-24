@@ -8,6 +8,7 @@
   const worldlineValue = document.getElementById("worldline-value");
   const worldlineLog = document.getElementById("worldline-log");
   const observerFeedback = document.getElementById("observer-feedback");
+  const restoreButton = document.getElementById("worldline-restore");
 
   if (!peopleList || !worldlineValue) {
     return;
@@ -127,14 +128,14 @@
 
   observer.observe(peopleList, { childList: true });
 
-  peopleList.addEventListener("click", (event) => {
-    const photoLink = event.target instanceof Element ? event.target.closest(".people-open-photo") : null;
-    if (!photoLink || !peopleList.contains(photoLink)) {
-      return;
-    }
-
-    event.preventDefault();
-  });
+  if (restoreButton) {
+    restoreButton.addEventListener("click", () => {
+      hasShiftedWorldline = false;
+      applyWorldlineVisibilityOnly();
+      worldlineValue.focus({ preventScroll: true });
+      logWorldline("All records restored.");
+    });
+  }
 
   function applyWorldlineState(options) {
     const { animateMeter } = options;
@@ -202,6 +203,10 @@
   function applyWorldlineVisibilityOnly() {
     const cards = Array.from(peopleList.querySelectorAll(".people-card"));
 
+    if (restoreButton) {
+      restoreButton.hidden = !hasShiftedWorldline;
+    }
+
     if (!cards.length) {
       return;
     }
@@ -209,7 +214,7 @@
     if (!hasShiftedWorldline) {
       cards.forEach((card) => {
         card.classList.remove("worldline-hidden");
-        card.setAttribute("aria-hidden", "false");
+        card.inert = false;
       });
       return;
     }
@@ -220,7 +225,7 @@
       const shouldHide = ((seed + ((index + 1) * 131)) % 7) < 3;
 
       card.classList.toggle("worldline-hidden", shouldHide);
-      card.setAttribute("aria-hidden", shouldHide ? "true" : "false");
+      card.inert = shouldHide;
     });
   }
 

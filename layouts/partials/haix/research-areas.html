@@ -1,0 +1,11 @@
+{{- /* Keep in step with renderResearch() in haix.js. Params: items, level */ -}}
+{{- $level := .level -}}
+{{- with .items -}}
+<ul class="research-list">
+  {{- range . }}
+  <li>{{ with .topic }}{{ printf "<%s class=\"research-topic\">" $level | safeHTML }}{{ . }}{{ printf "</%s>" $level | safeHTML }}{{ end }}{{ with .description }}<p>{{ . }}</p>{{ end }}</li>
+  {{- end }}
+</ul>
+{{- else -}}
+<p class="empty-note">Research areas will be listed here soon.</p>
+{{- end -}}

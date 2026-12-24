@@ -762,9 +762,6 @@ def generate_people_content(people: list[dict]) -> None:
         'title: "People"\n'
         'description: "People of Human-AI & Creative Computing (HAIX) Lab at NYCU."\n'
         'url: "/people/"\n'
-        "aliases:\n"
-        '  - "/labmem/"\n'
-        '  - "/people/"\n'
         "---\n\n"
         "This page is generated from the latest spreadsheet people data.\n",
         encoding="utf-8",

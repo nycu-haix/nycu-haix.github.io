@@ -1,0 +1,19 @@
+{{- /* Params: current ("news" | "research" | "people" | "") */ -}}
+{{- $current := .current | default "" -}}
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<header class="site-header" id="top">
+  <div class="site-header__inner">
+    <a class="brand-line" href="{{ "/" | relURL }}" aria-label="HAIX Lab home"{{ if eq $current "home" }} aria-current="page"{{ end }}>
+      <img src="{{ "images/haix-logo.svg" | relURL }}" class="logo-mark" alt="" width="40" height="40">
+      <span class="brand-copy">
+        <strong><span class="brand-full">Human-AI &amp; Creative Computing (HAIX) Lab</span><span class="brand-short">HAIX Lab</span></strong>
+        <small>National Yang Ming Chiao Tung University</small>
+      </span>
+    </a>
+    <nav class="menu" aria-label="Main navigation">
+      {{- range slice (dict "key" "news" "label" "News") (dict "key" "research" "label" "Research") (dict "key" "people" "label" "People") }}
+      <a href="{{ printf "/%s/" .key | relURL }}"{{ if eq $current .key }} aria-current="page"{{ end }}>{{ .label }}</a>
+      {{- end }}
+    </nav>
+  </div>
+</header>

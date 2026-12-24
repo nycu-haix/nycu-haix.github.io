@@ -1,0 +1,3 @@
+{{- $parts := slice -}}
+{{- range slice .role .degree .year }}{{ with . }}{{ $parts = $parts | append . }}{{ end }}{{ end -}}
+{{- delimit $parts " · " | default "Member" -}}
