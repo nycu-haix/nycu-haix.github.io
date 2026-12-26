@@ -30,6 +30,7 @@
   const byId = (id) => document.getElementById(id);
   const peopleContainer = byId("people-list");
   const publicationsContainer = byId("publications-list");
+  const publicationArchive = byId("publication-archive");
   const newsContainer = byId("news-list");
   const standingNewsContainer = byId("standing-news");
   const researchContainer = byId("research-list");
@@ -51,6 +52,7 @@
   let peopleChanged = false;
   let publicationRows = null;
   let openProfileSignature = "";
+  let applyPublicationFilter = () => {};
 
   if (peopleContainer) {
     peopleContainer.querySelectorAll("[data-username]").forEach((card, index) => {
@@ -61,7 +63,55 @@
   setupPublicationFilter();
   setupPeopleFilter();
   setupPeopleModal();
-  loadFeeds();
+  holdAnchor(loadFeeds());
+
+  // Late fonts and live rows change the height of everything above a #target.
+  // Keep the target in place until the page has settled, unless the reader
+  // has started to move, or the browser is restoring an earlier position.
+  function holdAnchor(feedsSettled) {
+    const [navigation] = performance.getEntriesByType("navigation");
+    const readerInput = ["wheel", "touchstart", "pointerdown", "keydown"];
+    let holding = !navigation || navigation.type === "navigate";
+
+    const align = () => {
+      const target = location.hash.length > 1 ? byId(safeDecodeURIComponent(location.hash.slice(1))) : null;
+      if (holding && target) {
+        target.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+    };
+    const release = () => {
+      holding = false;
+    };
+    // Following a link to a place on this page asks for that place again.
+    const follow = (event) => {
+      const link = event.target.closest("a[href]");
+      if (link && link.hash && link.pathname === location.pathname && link.host === location.host && !isModifiedClick(event)) {
+        holding = true;
+      }
+    };
+
+    const observer = new ResizeObserver(align);
+    observer.observe(document.body);
+    readerInput.forEach((type) => window.addEventListener(type, release, { capture: true, passive: true }));
+    document.addEventListener("click", follow);
+
+    const loaded = new Promise((resolve) => {
+      if (document.readyState === "complete") {
+        resolve();
+      } else {
+        window.addEventListener("load", resolve, { once: true });
+      }
+    });
+    Promise.all([loaded, feedsSettled])
+      .then(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }))
+      .then(() => document.fonts.ready) // live rows can request more glyphs
+      .then(() => {
+        align();
+        observer.disconnect();
+        readerInput.forEach((type) => window.removeEventListener(type, release, true));
+        document.removeEventListener("click", follow);
+      });
+  }
 
   // Second-language names for topic tags, maintained in data/topic_labels.json.
   function readTopicLabels() {
@@ -84,8 +134,8 @@
   // build feeds the interactive parts; the live sheet only re-renders a list
   // when it actually differs, so a slow or missing sheet never blanks the page.
   async function loadFeeds() {
-    const needsPeople = Boolean(peopleContainer || publicationsContainer || profilePage || notFoundPage);
-    const needsPublications = Boolean(publicationsContainer || peopleModal || profilePage);
+    const needsPeople = Boolean(peopleContainer || publicationsContainer || publicationArchive || profilePage || notFoundPage);
+    const needsPublications = Boolean(publicationsContainer || publicationArchive || peopleModal || profilePage);
     if (!needsPeople && !newsContainer && !researchContainer) {
       return true;
     }
@@ -102,7 +152,7 @@
     if (publications) {
       const peopleSaved = people ? people.savedUsed : null;
       const peopleSettled = people ? people.settled : null;
-      feeds.push(followFeed(publications, usePublications, [publicationsContainer], peopleSaved, peopleSettled));
+      feeds.push(followFeed(publications, usePublications, [publicationsContainer, publicationArchive], peopleSaved, peopleSettled));
     }
     if (newsContainer) {
       feeds.push(followFeed(openFeed(sources, "news"), useNews, [newsContainer]));
@@ -192,6 +242,7 @@
       applyPeopleFilter();
     }
     if (changed) {
+      refreshJoin(people);
       peopleChanged = true;
       if (publicationRows) {
         usePublications(publicationRows, true); // author links depend on the member list
@@ -215,6 +266,9 @@
 
     if (publicationsContainer && changed) {
       renderPublications(publications);
+    }
+    if (publicationArchive && changed) {
+      renderPublicationArchive(publications);
     }
     if (profilePage && changed) {
       refreshProfilePage();
@@ -908,7 +962,7 @@
 
       const grid = document.createElement("div");
       grid.className = "people-section-grid";
-      grid.append(...section.people.map(buildPeopleCard));
+      grid.append(...section.people.map((person) => buildPeopleCard(person, section)));
 
       element.append(heading, grid);
       return element;
@@ -924,6 +978,33 @@
     }
   }
 
+  // The homepage email button and group counts, from the same live rows as People.
+  function refreshJoin(people) {
+    const contact = byId("join-contact");
+    const groups = byId("join-groups");
+    if (!contact || !groups) {
+      return;
+    }
+
+    const sections = buildPeopleSections(people);
+    const advisorSection = sections.find((section) => section.key === "advisor");
+    const advisors = advisorSection ? advisorSection.people : [];
+    const advisor = advisors.find((person) => person.username === contact.dataset.username) || advisors[0];
+    const address = advisor ? toSafeMailto(advisor.email) : "";
+    // No usable address in the live sheet: hide the button rather than keep an old one.
+    contact.hidden = !address;
+    contact.querySelector("a").href = address || "#join";
+
+    groups.replaceChildren(...sections.filter((section) => section.key !== "alumni").map((section) => {
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `${PEOPLE_LIST_PATH}#people-section-${section.key}`;
+      link.textContent = section.title;
+      row.append(link, ` ${section.people.length}`);
+      return row;
+    }));
+  }
+
   function findPeopleCard(username) {
     return peopleContainer
       ? Array.from(peopleContainer.querySelectorAll("[data-username]")).find((card) => card.dataset.username === username)
@@ -932,11 +1013,11 @@
 
   function buildPeopleSections(people) {
     const sections = [
-      { key: "advisor", title: "Advisor", people: [] },
-      { key: "master", title: "Master Students", people: [] },
-      { key: "undergraduate", title: "Undergraduate Students", people: [] },
-      { key: "other", title: "Other Members", people: [] },
-      { key: "alumni", title: "Alumni", people: [] }
+      { key: "advisor", title: "Advisor", search: "指導教授 教師", people: [] },
+      { key: "master", title: "Master Students", search: "碩士生", people: [] },
+      { key: "undergraduate", title: "Undergraduate Students", search: "大學部 大學生 學士生", people: [] },
+      { key: "other", title: "Other Members", search: "", people: [] },
+      { key: "alumni", title: "Alumni", search: "校友 畢業生", people: [] }
     ];
     const sectionByKey = new Map(sections.map((section) => [section.key, section]));
 
@@ -982,12 +1063,12 @@
   }
 
   // Keep in step with layouts/partials/haix/people-sections.html
-  function buildPeopleCard(person) {
+  function buildPeopleCard(person, section) {
     const card = document.createElement("article");
     card.className = "people-card";
     card.dataset.username = person.username;
     card.dataset.peopleTags = person.tags.map((tag) => tag.key).join("|");
-    card.dataset.search = [person.name, person.username, person.role, person.year, ...person.tags.map((tag) => tag.label), ...person.tags.map((tag) => topicLabels[tag.key] || "")]
+    card.dataset.search = [person.name, person.username, person.role, person.year, ...person.tags.map((tag) => tag.label), ...person.tags.map((tag) => topicLabels[tag.key] || ""), section.title, section.search]
       .join(" ")
       .toLowerCase();
 
@@ -1030,7 +1111,7 @@
       body.appendChild(topics);
     }
 
-    if (peopleSectionKey(person) === "advisor") {
+    if (section.key === "advisor") {
       const links = buildPeopleLinks(person);
       if (links) {
         body.appendChild(links);
@@ -1282,18 +1363,20 @@
       return;
     }
 
-    const groups = Array.from(document.querySelectorAll("[data-publication-group]"));
-    const cards = groups.flatMap((group) => Array.from(group.querySelectorAll(".publication-card")));
     const search = form.elements.q;
     const year = form.elements.year;
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
-    year.value = params.get("year") || "";
-    if (year.selectedIndex < 0) {
-      year.value = "";
-    }
+    let wantedYear = params.get("year") || "";
 
     const apply = (updateUrl) => {
+      // A year may exist only in the live rows, so keep asking for it until they arrive.
+      year.value = wantedYear;
+      if (year.selectedIndex < 0) {
+        year.value = "";
+      }
+      const groups = Array.from(publicationArchive.querySelectorAll("[data-publication-group]"));
+      const cards = Array.from(publicationArchive.querySelectorAll(".publication-card"));
       const words = searchWords(search.value);
       let shown = 0;
       cards.forEach((card) => {
@@ -1319,19 +1402,25 @@
 
     const clear = () => {
       search.value = "";
-      year.value = "";
+      wantedYear = "";
       apply(true);
       search.focus({ preventScroll: true });
     };
 
     form.hidden = false;
     form.addEventListener("submit", (event) => event.preventDefault());
-    form.addEventListener("input", () => apply(true));
+    form.addEventListener("input", (event) => {
+      if (event.target === year) {
+        wantedYear = year.value;
+      }
+      apply(true);
+    });
     form.addEventListener("reset", (event) => {
       event.preventDefault();
       clear();
     });
     document.querySelector("[data-clear-publications]").addEventListener("click", clear);
+    applyPublicationFilter = () => apply(false);
     apply(false);
   }
 
@@ -1890,10 +1979,89 @@
     );
   }
 
+  // The Research page list. Keep in step with layouts/research/list.html
+  function renderPublicationArchive(publications) {
+    const regular = publications.filter((publication) => publication.category !== "late-breaking");
+    const lateBreaking = publications.filter((publication) => publication.category === "late-breaking");
+    const lateSection = byId("late-breaking-work");
+
+    const byYear = new Map();
+    regular.forEach((publication) => {
+      const label = publication.year || "Undated";
+      byYear.set(label, [...(byYear.get(label) || []), publication]);
+    });
+
+    const restore = rememberReadingPosition([publicationArchive, lateSection]);
+    publicationArchive.replaceChildren(...Array.from(byYear, ([label, items]) => {
+      const group = document.createElement("section");
+      group.className = "ledger ledger--year";
+      group.dataset.publicationGroup = "";
+      group.setAttribute("aria-label", label === "Undated" ? "Undated publications" : `Publications from ${label}`);
+      const list = document.createElement("div");
+      list.className = "ledger__body publication-list";
+      list.append(...items.map((publication) => buildPublicationCard(publication, 4)));
+      group.append(buildText("h3", "year-label", label), list);
+      return group;
+    }));
+    byId("publications").hidden = !regular.length;
+    const jump = byId("jump-publications");
+    jump.hidden = !regular.length;
+    jump.querySelector(".jump__label").textContent = `Go to ${regular.length} publications`;
+
+    lateSection.hidden = !lateBreaking.length;
+    lateSection.querySelector(".publication-list")
+      .replaceChildren(...lateBreaking.map((publication) => buildPublicationCard(publication, 3)));
+    const lateJump = byId("jump-late-breaking");
+    if (lateBreaking.length) {
+      const link = lateJump || document.createElement("a");
+      link.id = "jump-late-breaking";
+      link.href = "#late-breaking-work";
+      link.replaceChildren(buildText("span", "jump__label", "Late-breaking work"), ` ${lateBreaking.length}`);
+      jump.after(link);
+    } else if (lateJump) {
+      lateJump.remove();
+    }
+
+    byId("publication-filter").elements.year
+      .replaceChildren(new Option("All years", ""), ...Array.from(byYear.keys(), (label) => new Option(label, label)));
+    applyPublicationFilter();
+    restore();
+  }
+
+  // Replacing a long list must not move what the reader is looking at or drop focus.
+  function rememberReadingPosition(containers) {
+    const cards = () => containers.flatMap((node) => Array.from(node.querySelectorAll(".publication-card[id]")));
+    const find = (id) => cards().find((card) => card.id === id);
+    const reading = window.scrollY > 0 ? cards().find((card) => card.getBoundingClientRect().bottom > 0) : null;
+    const top = reading && reading.getBoundingClientRect().top < window.innerHeight ? reading.getBoundingClientRect().top : null;
+    const focused = document.activeElement;
+    const focusedCard = focused && containers.some((node) => node.contains(focused)) ? focused.closest(".publication-card[id]") : null;
+    const focusedIndex = focusedCard ? Array.from(focusedCard.querySelectorAll("a")).indexOf(focused) : -1;
+
+    return () => {
+      const card = top === null ? null : find(reading.id);
+      if (card && !card.hidden) {
+        window.scrollBy({ top: card.getBoundingClientRect().top - top, behavior: "instant" });
+      }
+      const nextFocus = focusedCard ? find(focusedCard.id) : null;
+      const link = nextFocus ? nextFocus.querySelectorAll("a")[focusedIndex] : null;
+      if (link) {
+        link.focus({ preventScroll: true });
+      }
+    };
+  }
+
   // Keep in step with layouts/partials/haix/publication.html
   function buildPublicationCard(publication, level) {
     const card = document.createElement("article");
     card.className = "publication-card";
+    if (publicationArchive && publication.key) {
+      card.id = publication.key;
+    }
+    card.dataset.year = publication.year;
+    card.dataset.search = [publication.title, publication.authors, publication.proceedings, publication.year, publication.award]
+      .join(" ")
+      .toLowerCase();
 
     const thumb = document.createElement("img");
     thumb.className = "publication-thumb";
@@ -2178,7 +2346,8 @@
       return "";
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    // No ? or &, which would add mail headers such as bcc.
+    if (!/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(cleaned)) {
       return "";
     }
 

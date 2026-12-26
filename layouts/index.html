@@ -99,13 +99,17 @@
             {{ range $standingNews }}{{ partial "haix/standing-notice.html" . }}{{ end }}
           </div>
           {{ $groups := partial "haix/people-groups.html" . }}
-          {{ range where $groups "key" "advisor" }}{{ range first 1 .members }}{{ with .person.email }}<p class="join__action"><a class="button" href="mailto:{{ . }}">Email the advisor</a></p>{{ end }}{{ end }}{{ end }}
+          {{- /* Address and counts follow the live sheet, see refreshJoin() in haix.js */ -}}
+          {{ $contact := dict }}
+          {{ range where $groups "key" "advisor" }}{{ range first 1 .members }}{{ $contact = .person }}{{ end }}{{ end }}
+          {{ $address := index (findRE `^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$` ($contact.email | default "") 1) 0 | default "" }}
+          <p class="join__action" id="join-contact" data-username="{{ $contact.username }}"{{ if not $address }} hidden{{ end }}><a class="button" href="mailto:{{ $address }}">Email the advisor</a></p>
           <h3>Who you would work with</h3>
-          <ul class="join__groups">
+          <ul class="join__groups" id="join-groups">
             {{ range $groups }}{{ if ne .key "alumni" }}<li><a href="{{ "/people/" | relURL }}#people-section-{{ .key }}">{{ .title }}</a> {{ len .members }}</li>{{ end }}{{ end }}
           </ul>
         </div>
-        <address class="join__visit">
+        <address class="join__visit" id="lab">
           <h3>Visit</h3>
           <p lang="zh-Hant">人機互動與創意計算實驗室</p>
           <p>EC237, Room 237, Engineering Bldg 3<br>1001 University Road, Hsinchu, Taiwan 300, ROC</p>

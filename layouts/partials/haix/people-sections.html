@@ -6,7 +6,7 @@
   <div class="people-section-grid">
     {{- range $members }}{{ $p := .person }}
     {{- $tagKeys := slice }}{{ $glosses := slice }}{{ range $p.tags }}{{ $tagKeys = $tagKeys | append (lower .) }}{{ with index site.Data.topic_labels (lower .) }}{{ $glosses = $glosses | append . }}{{ end }}{{ end }}
-    <article class="people-card" data-username="{{ $p.username }}" data-people-tags="{{ delimit $tagKeys "|" }}" data-search="{{ lower (printf "%s %s %s %s %s %s" $p.name $p.username $p.role $p.year (delimit ($p.tags | default slice) " ") (delimit $glosses " ")) }}">
+    <article class="people-card" data-username="{{ $p.username }}" data-people-tags="{{ delimit $tagKeys "|" }}" data-search="{{ lower (printf "%s %s %s %s %s %s %s %s" $p.name $p.username $p.role $p.year (delimit ($p.tags | default slice) " ") (delimit $glosses " ") $section.title $section.search) }}">
       <a class="people-open-photo" href="{{ printf "/people/%s/" $p.username | relURL }}" tabindex="-1" aria-hidden="true"><img src="{{ partial "haix/image-url.html" ($p.photo | default "/images/people/people-placeholder.webp") }}" alt="" width="96" height="96" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='{{ "/images/people/people-placeholder.webp" | relURL }}';"></a>
       <div class="people-card__body">
         <h3 class="people-name"{{ partial "haix/lang.html" $p.name | safeHTMLAttr }}><a class="people-open-name" href="{{ printf "/people/%s/" $p.username | relURL }}">{{ $p.name }}</a></h3>

@@ -24,8 +24,8 @@
   <main id="main-content" class="page">
     <div class="page-head"><h1>Research</h1></div>
     <nav class="jump" aria-label="On this page">
-      {{ if $regularPubs }}<a href="#publications"><span class="jump__label">Go to {{ len $regularPubs }} publications</span></a>{{ end }}
-      {{ if $lateBreakingPubs }}<a href="#late-breaking-work"><span class="jump__label">Late-breaking work</span> {{ len $lateBreakingPubs }}</a>{{ end }}
+      <a href="#publications" id="jump-publications"{{ if not $regularPubs }} hidden{{ end }}><span class="jump__label">Go to {{ len $regularPubs }} publications</span></a>
+      {{ if $lateBreakingPubs }}<a href="#late-breaking-work" id="jump-late-breaking"><span class="jump__label">Late-breaking work</span> {{ len $lateBreakingPubs }}</a>{{ end }}
     </nav>
 
     <section id="research-areas" aria-label="Research areas">
@@ -33,8 +33,8 @@
       {{ partial "haix/active-topics.html" (dict "limit" 8) }}
     </section>
 
-    {{ if $regularPubs }}
-    <section id="publications" class="publications" aria-labelledby="publications-title">
+    {{- /* Both lists follow the live sheet. Keep in step with renderPublicationArchive() in haix.js */ -}}
+    <section id="publications" class="publications" aria-labelledby="publications-title"{{ if not $regularPubs }} hidden{{ end }}>
       <div class="publications__head">
         <h2 id="publications-title">Publications</h2>
         <form class="toolbar" id="publication-filter" role="search" aria-label="Filter publications" hidden>
@@ -44,6 +44,7 @@
           <button type="reset" class="link-button" hidden>Clear</button>
         </form>
       </div>
+      <div id="publication-archive">
       {{ range $year := $years }}
       <section class="ledger ledger--year" data-publication-group aria-label="{{ if eq $year "Undated" }}Undated publications{{ else }}Publications from {{ $year }}{{ end }}">
         <h3 class="year-label">{{ $year }}</h3>
@@ -52,18 +53,16 @@
         </div>
       </section>
       {{ end }}
+      </div>
       <p id="publication-empty" class="empty-note" hidden>No publications match this search. <button type="button" class="link-button" data-clear-publications>Show all publications</button></p>
     </section>
-    {{ end }}
 
-    {{ if $lateBreakingPubs }}
-    <section id="late-breaking-work" class="ledger" aria-labelledby="late-breaking-title">
+    <section id="late-breaking-work" class="ledger" aria-labelledby="late-breaking-title"{{ if not $lateBreakingPubs }} hidden{{ end }}>
       <h2 id="late-breaking-title">Late-breaking work</h2>
       <div class="ledger__body publication-list">
         {{ range $lateBreakingPubs }}{{ partial "haix/publication.html" (dict "pub" . "level" "h3") }}{{ end }}
       </div>
     </section>
-    {{ end }}
   </main>
   {{ partial "haix/footer.html" . }}
   <script src="{{ "js/haix.js" | relURL }}?v={{ now.Unix }}" defer></script>
