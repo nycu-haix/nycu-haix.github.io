@@ -1,6 +1,4 @@
 (() => {
-  document.documentElement.classList.add("js-enabled");
-
   const DEFAULT_SOURCES = {
     peopleCsvUrl: "",
     publicationsCsvUrl: "",
@@ -27,98 +25,207 @@
   const OMNIOBSERVE_PUBLICATION_KEYS = new Set(["omniobserve", "urop2026-omniobserve"]);
   const OMNIOBSERVE_VIDEO_URL = "https://youtu.be/l1eS5ZlEzFM";
   const PEOPLE_LIST_PATH = cleanPeopleListPath(document.body ? document.body.dataset.peopleRootPath : "") || "/people/";
+  const FEED_TIMEOUT_MS = 8000;
 
-  const peopleContainer = document.getElementById("people-list");
-  const publicationsContainer = document.getElementById("publications-list");
-  const newsContainer = document.getElementById("news-list");
-  const researchContainer = document.getElementById("research-list");
-  const peopleModal = document.getElementById("people-modal");
-  const peopleModalPhoto = document.getElementById("people-modal-photo");
-  const peopleModalName = document.getElementById("people-modal-name");
-  const peopleModalMeta = document.getElementById("people-modal-meta");
-  const peopleModalTags = document.getElementById("people-modal-tags");
-  const peopleModalDesc = document.getElementById("people-modal-desc");
-  const peopleModalContent = document.getElementById("people-modal-content");
-  const peopleModalLinks = document.getElementById("people-modal-links");
-  const peopleModalPublications = document.getElementById("people-modal-publications");
+  const byId = (id) => document.getElementById(id);
+  const peopleContainer = byId("people-list");
+  const publicationsContainer = byId("publications-list");
+  const publicationArchive = byId("publication-archive");
+  const newsContainer = byId("news-list");
+  const standingNewsContainer = byId("standing-news");
+  const researchContainer = byId("research-list");
+  const peopleFilter = byId("people-filter");
+  const peopleModal = byId("people-modal");
   const peopleModalCloseButton = peopleModal ? peopleModal.querySelector(".people-modal__close") : null;
+  const profilePage = document.querySelector("[data-profile]");
+  const notFoundPage = document.querySelector("[data-not-found]");
 
   const peopleByUsername = new Map();
   const peopleByAlias = new Map();
   const peopleByName = new Map();
   const publicationsByUsername = new Map();
+  const builtPeopleOrder = new Map();
   const defaultDocumentTitle = document.title;
-  let lastFocusedElementBeforeModal = null;
-  let activePeopleTagKey = "";
-  let peopleFilterBar = null;
-  let peopleFilterToggle = null;
-  let peopleFiltersExpanded = false;
+  const topicLabels = readTopicLabels();
+  const peopleFilterState = { query: "", topic: "", expanded: false };
+  const liveFeeds = new Set();
+  let peopleChanged = false;
+  let publicationRows = null;
+  let openProfileSignature = "";
+  let applyPublicationFilter = () => {};
 
-  setupReveal();
+  if (peopleContainer) {
+    peopleContainer.querySelectorAll("[data-username]").forEach((card, index) => {
+      builtPeopleOrder.set(card.dataset.username, index);
+    });
+  }
+
+  setupPublicationFilter();
+  setupPeopleFilter();
   setupPeopleModal();
+  holdAnchor(loadFeeds());
 
-  if (!peopleContainer && !publicationsContainer && !newsContainer && !researchContainer) {
-    return;
-  }
+  // Late fonts and live rows change the height of everything above a #target.
+  // Keep the target in place until the page has settled, unless the reader
+  // has started to move, or the browser is restoring an earlier position.
+  function holdAnchor(feedsSettled) {
+    const [navigation] = performance.getEntriesByType("navigation");
+    const readerInput = ["wheel", "touchstart", "pointerdown", "keydown"];
+    let holding = !navigation || navigation.type === "navigate";
 
-  markContainersPending([newsContainer, researchContainer, publicationsContainer, peopleContainer]);
+    const align = () => {
+      const target = location.hash.length > 1 ? byId(safeDecodeURIComponent(location.hash.slice(1))) : null;
+      if (holding && target) {
+        target.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+    };
+    const release = () => {
+      holding = false;
+    };
+    // Following a link to a place on this page asks for that place again.
+    const follow = (event) => {
+      const link = event.target.closest("a[href]");
+      if (link && link.hash && link.pathname === location.pathname && link.host === location.host && !isModifiedClick(event)) {
+        holding = true;
+      }
+    };
 
-  initializeData();
+    const observer = new ResizeObserver(align);
+    observer.observe(document.body);
+    readerInput.forEach((type) => window.addEventListener(type, release, { capture: true, passive: true }));
+    document.addEventListener("click", follow);
 
-  async function initializeData() {
-    const sources = await loadSources();
-    const jobs = [];
-    let peopleJob = null;
-
-    if (peopleContainer || publicationsContainer || peopleModal) {
-      peopleJob = loadPeople(sources).catch((error) => {
-        if (peopleContainer) {
-          renderError(peopleContainer, `Unable to load people data. ${error.message}`);
-        }
-        return [];
+    const loaded = new Promise((resolve) => {
+      if (document.readyState === "complete") {
+        resolve();
+      } else {
+        window.addEventListener("load", resolve, { once: true });
+      }
+    });
+    Promise.all([loaded, feedsSettled])
+      .then(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }))
+      .then(() => document.fonts.ready) // live rows can request more glyphs
+      .then(() => {
+        align();
+        observer.disconnect();
+        readerInput.forEach((type) => window.removeEventListener(type, release, true));
+        document.removeEventListener("click", follow);
       });
-      jobs.push(peopleJob);
-    }
-
-    if (publicationsContainer || peopleModal) {
-      jobs.push(
-        (async () => {
-          if (peopleJob) {
-            await peopleJob;
-          }
-          await loadPublications(sources);
-        })().catch((error) => {
-          renderError(publicationsContainer, `Unable to load publications data. ${error.message}`);
-        })
-      );
-    }
-
-    if (newsContainer) {
-      jobs.push(
-        loadNews(sources).catch((error) => {
-          renderError(newsContainer, `Unable to load news data. ${error.message}`);
-        })
-      );
-    }
-
-    if (researchContainer) {
-      jobs.push(
-        loadResearch(sources).catch((error) => {
-          renderError(researchContainer, `Unable to load research data. ${error.message}`);
-        })
-      );
-    }
-
-    await Promise.all(jobs);
   }
 
-  async function loadPeople(sources) {
-    const remote = cleanUrl(sources.peopleCsvUrl);
-    const local = cleanUrl(sources.peopleLocalCsv) || DEFAULT_SOURCES.peopleLocalCsv;
-    const result = await fetchCsvWithFallback(remote, local);
-    const csvText = result.text;
-    const rows = parseCsv(csvText);
+  // Second-language names for topic tags, maintained in data/topic_labels.json.
+  function readTopicLabels() {
+    try {
+      return JSON.parse(byId("topic-labels").textContent);
+    } catch (_error) {
+      return {};
+    }
+  }
 
+  function appendTopicLabel(container, topic) {
+    container.append(markLanguage(buildText("span", "", topic.label), topic.label));
+    const gloss = topicLabels[topic.key];
+    if (gloss) {
+      container.append(" ", buildText("span", "topic__gloss", gloss));
+    }
+  }
+
+  // Every page ships with its content already rendered. The CSV saved with the
+  // build feeds the interactive parts; the live sheet only re-renders a list
+  // when it actually differs, so a slow or missing sheet never blanks the page.
+  async function loadFeeds() {
+    const needsPeople = Boolean(peopleContainer || publicationsContainer || publicationArchive || profilePage || notFoundPage);
+    const needsPublications = Boolean(publicationsContainer || publicationArchive || peopleModal || profilePage);
+    if (!needsPeople && !newsContainer && !researchContainer) {
+      return true;
+    }
+
+    const sources = await loadSources();
+    const feeds = [];
+
+    const people = needsPeople ? openFeed(sources, "people") : null;
+    const publications = needsPublications ? openFeed(sources, "publications") : null;
+
+    if (people) {
+      feeds.push(followFeed(people, usePeople, [peopleContainer, profilePage, notFoundPage]));
+    }
+    if (publications) {
+      const peopleSaved = people ? people.savedUsed : null;
+      const peopleSettled = people ? people.settled : null;
+      feeds.push(followFeed(publications, usePublications, [publicationsContainer, publicationArchive], peopleSaved, peopleSettled));
+    }
+    if (newsContainer) {
+      feeds.push(followFeed(openFeed(sources, "news"), useNews, [newsContainer]));
+    }
+    if (researchContainer) {
+      feeds.push(followFeed(openFeed(sources, "research"), useResearch, [researchContainer]));
+    }
+
+    const results = await Promise.all(feeds);
+    const allLive = results.every(Boolean);
+    syncPeopleModalFromLocation(true);
+    renderFeedNotice(allLive);
+    return allLive;
+  }
+
+  function openFeed(sources, name) {
+    const saved = fetchCsv(cleanUrl(sources[`${name}LocalCsv`]) || DEFAULT_SOURCES[`${name}LocalCsv`]);
+    const remoteUrl = cleanUrl(sources[`${name}CsvUrl`]);
+    const feed = { name, saved, live: remoteUrl ? fetchCsv(remoteUrl) : saved };
+    feed.savedUsed = new Promise((resolve) => { feed.markSavedUsed = resolve; });
+    feed.settled = new Promise((resolve) => { feed.markSettled = resolve; });
+    return feed;
+  }
+
+  async function followFeed(feed, use, containers, afterSaved, afterSettled) {
+    const mark = (state) => containers.forEach((node) => { if (node) node.dataset.feedState = state; });
+    mark("pending");
+
+    const saved = await feed.saved;
+    await afterSaved;
+    // A retry must not swap newer live rows for the saved ones.
+    if (saved !== null && !liveFeeds.has(feed.name)) {
+      use(parseCsv(saved), false);
+    }
+    feed.markSavedUsed();
+
+    const live = await feed.live;
+    await afterSettled;
+    if (live !== null && normalizeCsvText(live) !== normalizeCsvText(saved)) {
+      use(parseCsv(live), true);
+    }
+    if (live !== null) {
+      liveFeeds.add(feed.name);
+    }
+    feed.markSettled();
+    mark(live === null ? "saved" : "ready");
+    return live !== null;
+  }
+
+  function normalizeCsvText(text) {
+    return String(text || "").replace(/\r\n?/g, "\n").trim();
+  }
+
+  // Resolves to the CSV text, or null when the source is unreachable, slow or empty.
+  async function fetchCsv(url) {
+    if (!url) {
+      return null;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      const text = response.ok ? await response.text() : "";
+      return text.trim() && !/^\s*<(!doctype|html)/i.test(text) ? text : null;
+    } catch (_error) {
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function usePeople(rows, changed) {
     const people = rows
       .map((row, index) => normalizePeople(row, index))
       .filter((item) => item.name);
@@ -127,26 +234,29 @@
     people.sort(comparePeople);
     cachePeople(people);
 
-    if (peopleContainer) {
+    if (peopleContainer && changed) {
       renderPeople(people);
-      markContainerReady(peopleContainer);
     }
-    syncPeopleModalFromLocation();
-
-    if (result.usedFallback) {
-      renderFallbackNotice();
+    if (peopleFilter) {
+      renderPeopleTopics(people);
+      applyPeopleFilter();
     }
-
-    return people;
+    if (changed) {
+      refreshJoin(people);
+      peopleChanged = true;
+      if (publicationRows) {
+        usePublications(publicationRows, true); // author links depend on the member list
+      }
+    }
+    if (notFoundPage) {
+      explainMissingPage(people);
+    }
+    syncPeopleModalFromLocation(changed);
   }
 
-  async function loadPublications(sources) {
-    const remote = cleanUrl(sources.publicationsCsvUrl);
-    const local = cleanUrl(sources.publicationsLocalCsv) || DEFAULT_SOURCES.publicationsLocalCsv;
-    const result = await fetchCsvWithFallback(remote, local);
-    const csvText = result.text;
-    const rows = parseCsv(csvText);
-
+  function usePublications(rows, rowsChanged) {
+    const changed = rowsChanged || peopleChanged;
+    publicationRows = rows;
     const publications = rows
       .map((row) => normalizePublication(row))
       .filter((item) => item.title);
@@ -154,24 +264,22 @@
     publications.sort((a, b) => (b.yearNum || 0) - (a.yearNum || 0));
     cachePublicationParticipation(publications);
 
-    if (publicationsContainer) {
+    if (publicationsContainer && changed) {
       renderPublications(publications);
-      markContainerReady(publicationsContainer);
     }
-
-    refreshOpenPeopleModalPublications();
-
-    if (result.usedFallback) {
-      renderFallbackNotice();
+    if (publicationArchive && changed) {
+      renderPublicationArchive(publications);
     }
+    if (profilePage && changed) {
+      refreshProfilePage();
+    }
+    refreshOpenPeopleModal();
   }
 
-  async function loadNews(sources) {
-    const remote = cleanUrl(sources.newsCsvUrl);
-    const local = cleanUrl(sources.newsLocalCsv) || DEFAULT_SOURCES.newsLocalCsv;
-    const result = await fetchCsvWithFallback(remote, local);
-    const csvText = result.text;
-    const rows = parseCsv(csvText);
+  function useNews(rows, changed) {
+    if (!changed) {
+      return;
+    }
 
     const newsItems = rows
       .map((row) => normalizeNews(row))
@@ -179,19 +287,12 @@
 
     newsItems.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     renderNews(newsItems);
-    markContainerReady(newsContainer);
-
-    if (result.usedFallback) {
-      renderFallbackNotice();
-    }
   }
 
-  async function loadResearch(sources) {
-    const remote = cleanUrl(sources.researchCsvUrl);
-    const local = cleanUrl(sources.researchLocalCsv) || DEFAULT_SOURCES.researchLocalCsv;
-    const result = await fetchCsvWithFallback(remote, local);
-    const csvText = result.text;
-    const rows = parseCsv(csvText);
+  function useResearch(rows, changed) {
+    if (!changed) {
+      return;
+    }
 
     const researchItems = rows
       .map((row) => normalizeResearch(row))
@@ -199,11 +300,6 @@
 
     researchItems.sort(compareResearch);
     renderResearch(researchItems);
-    markContainerReady(researchContainer);
-
-    if (result.usedFallback) {
-      renderFallbackNotice();
-    }
   }
 
   async function loadSources() {
@@ -221,48 +317,6 @@
     } catch (_error) {
       return DEFAULT_SOURCES;
     }
-  }
-
-  async function fetchCsvWithFallback(primaryUrl, fallbackUrl) {
-    const attempts = [];
-
-    if (primaryUrl) {
-      attempts.push(primaryUrl);
-    }
-
-    if (fallbackUrl && fallbackUrl !== primaryUrl) {
-      attempts.push(fallbackUrl);
-    }
-
-    let lastError = new Error("No data source configured.");
-    let primaryFailed = false;
-
-    for (const url of attempts) {
-      try {
-        const response = await fetch(url, { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const text = await response.text();
-        if (!text.trim()) {
-          throw new Error("CSV is empty.");
-        }
-
-        const usedFallback = Boolean(primaryFailed && fallbackUrl && url === fallbackUrl && fallbackUrl !== primaryUrl);
-        return {
-          text,
-          usedFallback
-        };
-      } catch (error) {
-        if (primaryUrl && url === primaryUrl) {
-          primaryFailed = true;
-        }
-        lastError = new Error(`${url} -> ${error.message}`);
-      }
-    }
-
-    throw lastError;
   }
 
   function parseCsv(input) {
@@ -581,6 +635,12 @@
       return yearA - yearB;
     }
 
+    const builtA = builtPeopleOrder.get(a.username);
+    const builtB = builtPeopleOrder.get(b.username);
+    if (builtA !== undefined && builtB !== undefined) {
+      return builtA - builtB;
+    }
+
     return comparePeopleName(a.name, b.name);
   }
 
@@ -717,8 +777,7 @@
       website: cleanUrl(pick(row, "website", "url", "link")),
       video,
       award,
-      category: normalizePublicationCategory(pick(row, "category", "type", "pub_type")),
-      highlight: isHighlightedPublication(key, award)
+      category: normalizePublicationCategory(pick(row, "category", "type", "pub_type"))
     };
   }
 
@@ -793,11 +852,6 @@
     return "";
   }
 
-  function isHighlightedPublication(key, award) {
-    const awardKey = String(award || "").trim().toLowerCase();
-    return publicationKeyMatches(key) || awardKey.includes("honorable mention");
-  }
-
   function publicationKeyMatches(key) {
     return CONTEST_AWARD_PUBLICATION_KEYS.has(String(key || "").trim().toLowerCase());
   }
@@ -843,8 +897,9 @@
       return raw || "";
     }
 
-    const iso = new Date(timestamp).toISOString();
-    return iso.slice(0, 10);
+    const date = new Date(timestamp);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
   function normalizeDoiUrl(doi) {
@@ -883,59 +938,86 @@
   }
 
   function renderPeople(people) {
-    peopleContainer.innerHTML = "";
-    peopleByUsername.clear();
-    peopleByAlias.clear();
-    peopleByName.clear();
+    const focused = peopleContainer.contains(document.activeElement)
+      ? document.activeElement.closest("[data-username]")
+      : null;
 
     if (!people.length) {
-      peopleContainer.appendChild(buildNote("No people rows found in CSV."));
+      peopleContainer.replaceChildren(buildNote("No members are listed yet."));
       return;
     }
 
-    const fragment = document.createDocumentFragment();
-    const sections = buildPeopleSections(people);
-    let cardIndex = 0;
-
-    sections.forEach((section) => {
-      const sectionElement = document.createElement("section");
-      sectionElement.className = `people-section people-section--${section.key}`;
-      sectionElement.dataset.peopleSection = section.key;
+    const sections = buildPeopleSections(people).map((section) => {
+      const element = document.createElement("section");
+      element.className = `people-section people-section--${section.key}`;
 
       const heading = document.createElement("h2");
-      const headingId = `people-section-${section.key}`;
-      heading.id = headingId;
+      heading.id = `people-section-${section.key}`;
       heading.className = "people-section-title";
-      heading.textContent = section.title;
-      sectionElement.setAttribute("aria-labelledby", headingId);
+      const count = document.createElement("span");
+      count.className = "people-section-count";
+      count.textContent = section.people.length;
+      heading.append(`${section.title} `, count);
+      element.setAttribute("aria-labelledby", heading.id);
 
       const grid = document.createElement("div");
       grid.className = "people-section-grid";
+      grid.append(...section.people.map((person) => buildPeopleCard(person, section)));
 
-      section.people.forEach((person) => {
-        const card = buildPeopleCard(person, cardIndex);
-        cardIndex += 1;
-        peopleByUsername.set(person.username, person);
-        registerPeopleAliases(person);
-        grid.appendChild(card);
-      });
-
-      sectionElement.append(heading, grid);
-      fragment.appendChild(sectionElement);
+      element.append(heading, grid);
+      return element;
     });
 
-    renderPeopleTagFilters(people);
-    peopleContainer.appendChild(fragment);
-    applyPeopleTagFilter();
+    peopleContainer.replaceChildren(...sections);
+
+    if (focused) {
+      const card = findPeopleCard(focused.dataset.username);
+      if (card) {
+        card.querySelector(".people-open-name").focus({ preventScroll: true });
+      }
+    }
+  }
+
+  // The homepage email button and group counts, from the same live rows as People.
+  function refreshJoin(people) {
+    const contact = byId("join-contact");
+    const groups = byId("join-groups");
+    if (!contact || !groups) {
+      return;
+    }
+
+    const sections = buildPeopleSections(people);
+    const advisorSection = sections.find((section) => section.key === "advisor");
+    const advisors = advisorSection ? advisorSection.people : [];
+    const advisor = advisors.find((person) => person.username === contact.dataset.username) || advisors[0];
+    const address = advisor ? toSafeMailto(advisor.email) : "";
+    // No usable address in the live sheet: hide the button rather than keep an old one.
+    contact.hidden = !address;
+    contact.querySelector("a").href = address || "#join";
+
+    groups.replaceChildren(...sections.filter((section) => section.key !== "alumni").map((section) => {
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `${PEOPLE_LIST_PATH}#people-section-${section.key}`;
+      link.textContent = section.title;
+      row.append(link, ` ${section.people.length}`);
+      return row;
+    }));
+  }
+
+  function findPeopleCard(username) {
+    return peopleContainer
+      ? Array.from(peopleContainer.querySelectorAll("[data-username]")).find((card) => card.dataset.username === username)
+      : null;
   }
 
   function buildPeopleSections(people) {
     const sections = [
-      { key: "advisor", title: "Advisor", people: [] },
-      { key: "master", title: "Master Students", people: [] },
-      { key: "undergraduate", title: "Undergraduate Students", people: [] },
-      { key: "alumni", title: "Alumni", people: [] },
-      { key: "other", title: "Other Members", people: [] }
+      { key: "advisor", title: "Advisor", search: "指導教授 教師", people: [] },
+      { key: "master", title: "Master Students", search: "碩士生", people: [] },
+      { key: "undergraduate", title: "Undergraduate Students", search: "大學部 大學生 學士生", people: [] },
+      { key: "other", title: "Other Members", search: "", people: [] },
+      { key: "alumni", title: "Alumni", search: "校友 畢業生", people: [] }
     ];
     const sectionByKey = new Map(sections.map((section) => [section.key, section]));
 
@@ -980,187 +1062,200 @@
     return "other";
   }
 
-  function buildPeopleCard(people, index) {
+  // Keep in step with layouts/partials/haix/people-sections.html
+  function buildPeopleCard(person, section) {
     const card = document.createElement("article");
     card.className = "people-card";
-    card.style.animationDelay = `${Math.min(index * 70, 450)}ms`;
-    card.dataset.username = people.username;
-    card.dataset.peopleTags = people.tags.map((tag) => tag.key).join("|");
+    card.dataset.username = person.username;
+    card.dataset.peopleTags = person.tags.map((tag) => tag.key).join("|");
+    card.dataset.search = [person.name, person.username, person.role, person.year, ...person.tags.map((tag) => tag.label), ...person.tags.map((tag) => topicLabels[tag.key] || ""), section.title, section.search]
+      .join(" ")
+      .toLowerCase();
 
+    const photoLink = document.createElement("a");
+    photoLink.className = "people-open-photo";
+    photoLink.href = buildPeoplePath(person.username);
+    photoLink.tabIndex = -1;
+    photoLink.setAttribute("aria-hidden", "true");
     const photo = document.createElement("img");
-    const initialPhoto = people.photo || FALLBACK_PEOPLE_PHOTO;
-    photo.src = initialPhoto;
-    updatePeoplePhotoMode(photo, initialPhoto);
-    photo.alt = `${people.name} profile photo`;
-    photo.loading = index < 8 ? "eager" : "lazy";
+    photo.alt = "";
+    photo.width = 96;
+    photo.height = 96;
+    photo.loading = "lazy";
     photo.decoding = "async";
-    if (index < 4) {
-      photo.fetchPriority = "high";
+    setImage(photo, person.photo, FALLBACK_PEOPLE_PHOTO);
+    photoLink.appendChild(photo);
+
+    const body = document.createElement("div");
+    body.className = "people-card__body";
+
+    const name = document.createElement("h3");
+    name.className = "people-name";
+    markLanguage(name, person.name);
+    const nameLink = document.createElement("a");
+    nameLink.className = "people-open-name";
+    nameLink.href = buildPeoplePath(person.username);
+    nameLink.textContent = person.name;
+    name.appendChild(nameLink);
+    body.append(name, buildText("p", "people-meta", composePeopleMeta(person, true)));
+
+    if (person.description) {
+      body.appendChild(buildText("p", "people-desc", person.description));
     }
-    photo.addEventListener("error", () => {
-      if (photo.src.includes(FALLBACK_PEOPLE_PHOTO)) {
-        return;
-      }
-
-      photo.src = FALLBACK_PEOPLE_PHOTO;
-      updatePeoplePhotoMode(photo, FALLBACK_PEOPLE_PHOTO);
-    });
-
-    const profilePath = buildPeoplePath(people.username);
-
-    const photoButton = document.createElement("a");
-    photoButton.className = "people-open-photo";
-    photoButton.href = profilePath;
-    photoButton.setAttribute("aria-label", `Open ${people.name} profile`);
-    photoButton.appendChild(photo);
-    photoButton.addEventListener("click", (event) => {
-      if (!peopleModal) {
-        return;
-      }
-
-      event.preventDefault();
-      openPeopleModal(people, { pushHistory: true });
-    });
-
-    const name = document.createElement("h4");
-    const nameButton = document.createElement("a");
-    nameButton.className = "people-open-name";
-    nameButton.href = profilePath;
-    nameButton.textContent = people.name;
-    nameButton.addEventListener("click", (event) => {
-      if (!peopleModal) {
-        return;
-      }
-
-      event.preventDefault();
-      openPeopleModal(people, { pushHistory: true });
-    });
-    name.appendChild(nameButton);
-
-    const meta = document.createElement("p");
-    meta.className = "people-meta";
-    meta.textContent = composePeopleMeta(people);
-
-    card.append(photoButton, name, meta);
-
-    if (people.tags.length) {
-      const tagList = document.createElement("div");
-      tagList.className = "people-tags";
-
-      people.tags.forEach((tag) => {
-        const tagButton = document.createElement("button");
-        tagButton.type = "button";
-        tagButton.className = "people-tag";
-        tagButton.dataset.peopleTagKey = tag.key;
-        tagButton.textContent = `#${tag.label}`;
-        tagButton.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setActivePeopleTag(tag.key);
-        });
-        tagList.appendChild(tagButton);
+    if (person.tags.length) {
+      const topics = document.createElement("p");
+      topics.className = "people-topics";
+      person.tags.forEach((tag, index) => {
+        topics.append(index ? " · " : "", markLanguage(buildText("span", "", tag.label), tag.label));
       });
-
-      card.appendChild(tagList);
+      body.appendChild(topics);
     }
 
-    if (people.description) {
-      const description = document.createElement("p");
-      description.className = "people-desc";
-      description.textContent = people.description;
-      card.appendChild(description);
+    if (section.key === "advisor") {
+      const links = buildPeopleLinks(person);
+      if (links) {
+        body.appendChild(links);
+      }
     }
 
-    const links = buildPeopleLinks(people);
-    if (links) {
-      card.appendChild(links);
-    }
-
+    card.append(photoLink, body);
     return card;
   }
 
-  function renderPeopleTagFilters(people) {
-    const tags = collectPeopleTags(people);
+  function buildText(tagName, className, text) {
+    const node = document.createElement(tagName);
+    if (className) {
+      node.className = className;
+    }
+    node.textContent = text;
+    return node;
+  }
 
-    if (!tags.length) {
-      activePeopleTagKey = "";
-      if (peopleFilterBar) {
-        peopleFilterBar.remove();
-        peopleFilterBar = null;
-      }
+  function setImage(image, source, fallback) {
+    image.onerror = () => {
+      image.onerror = null;
+      image.src = fallback;
+    };
+    image.src = source || fallback;
+  }
+
+  function setupPeopleFilter() {
+    if (!peopleFilter || !peopleContainer) {
       return;
     }
 
-    if (activePeopleTagKey && !tags.some((tag) => tag.key === activePeopleTagKey)) {
-      activePeopleTagKey = "";
-    }
-
-    if (!peopleFilterBar) {
-      peopleFilterBar = document.createElement("div");
-      peopleFilterBar.className = "people-filter-bar";
-      peopleFilterBar.setAttribute("aria-label", "Filter people by tag");
-
-      const parent = peopleContainer.parentElement;
-      if (parent) {
-        parent.insertBefore(peopleFilterBar, peopleContainer);
+    readPeopleFilterFromLocation();
+    peopleFilter.hidden = false;
+    peopleFilter.addEventListener("submit", (event) => event.preventDefault());
+    peopleFilter.elements.q.addEventListener("input", () => {
+      peopleFilterState.query = peopleFilter.elements.q.value;
+      applyPeopleFilter({ updateUrl: true });
+    });
+    peopleFilter.addEventListener("reset", (event) => {
+      event.preventDefault();
+      clearPeopleFilter();
+    });
+    document.querySelector("[data-clear-people]").addEventListener("click", clearPeopleFilter);
+    peopleFilter.elements.topic.addEventListener("change", (event) => setPeopleTopic(event.target.value));
+    peopleFilter.querySelector(".people-filter-chips").addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) {
+        return;
       }
-    }
-
-    peopleFilterBar.innerHTML = "";
-    peopleFilterBar.classList.toggle("is-expanded", peopleFiltersExpanded);
-
-    peopleFilterToggle = document.createElement("button");
-    peopleFilterToggle.type = "button";
-    peopleFilterToggle.className = "people-filter-toggle";
-    peopleFilterToggle.setAttribute("aria-expanded", peopleFiltersExpanded ? "true" : "false");
-    peopleFilterToggle.setAttribute("aria-controls", "people-filter-chips");
-
-    const toggleLabel = document.createElement("span");
-    toggleLabel.className = "people-filter-toggle__label";
-    toggleLabel.textContent = "Topics";
-
-    const toggleValue = document.createElement("span");
-    toggleValue.className = "people-filter-toggle__value";
-
-    const toggleIcon = document.createElement("span");
-    toggleIcon.className = "people-filter-toggle__icon";
-    toggleIcon.setAttribute("aria-hidden", "true");
-    toggleIcon.textContent = "v";
-
-    peopleFilterToggle.append(toggleLabel, toggleValue, toggleIcon);
-    peopleFilterToggle.addEventListener("click", () => {
-      peopleFiltersExpanded = !peopleFiltersExpanded;
-      updatePeopleFilterToggle();
+      if (button.classList.contains("people-topics-more")) {
+        peopleFilterState.expanded = !peopleFilterState.expanded;
+        layoutPeopleTopics();
+        return;
+      }
+      setPeopleTopic(button.dataset.peopleTagKey === peopleFilterState.topic ? "" : button.dataset.peopleTagKey);
     });
+    renderPeopleTopics(readBuiltPeople());
+    applyPeopleFilter();
+  }
 
-    const chips = document.createElement("div");
-    chips.id = "people-filter-chips";
-    chips.className = "people-filter-chips";
-
-    const allButton = document.createElement("button");
-    allButton.type = "button";
-    allButton.className = "people-filter-chip";
-    allButton.dataset.peopleTagKey = "";
-    allButton.textContent = "All";
-    allButton.addEventListener("click", () => {
-      setActivePeopleTag("", { collapseFilters: true });
+  // Enough of each person to build the topic filter before (or without) any CSV.
+  function readBuiltPeople() {
+    return Array.from(peopleContainer.querySelectorAll(".people-card")).map((card) => {
+      const topics = card.querySelector(".people-topics");
+      return { tags: parsePeopleTags(topics ? topics.textContent.split(" · ").join(",") : "") };
     });
-    chips.appendChild(allButton);
+  }
 
-    tags.forEach((tag) => {
+  function readPeopleFilterFromLocation() {
+    const params = new URLSearchParams(location.search);
+    peopleFilterState.query = params.get("q") || "";
+    peopleFilterState.topic = normalizePeopleTagKey(params.get("topic"));
+    peopleFilter.elements.q.value = peopleFilterState.query;
+  }
+
+  function setPeopleTopic(key) {
+    peopleFilterState.topic = normalizePeopleTagKey(key);
+    applyPeopleFilter({ updateUrl: true });
+  }
+
+  function clearPeopleFilter() {
+    peopleFilterState.query = "";
+    peopleFilterState.topic = "";
+    peopleFilter.elements.q.value = "";
+    applyPeopleFilter({ updateUrl: true });
+    peopleFilter.elements.q.focus({ preventScroll: true });
+  }
+
+  function renderPeopleTopics(people) {
+    const chips = peopleFilter.querySelector(".people-filter-chips");
+    const topics = collectPeopleTags(people);
+    chips.hidden = !topics.length;
+
+    const buttons = [{ key: "", label: "All topics" }, ...topics].map((topic) => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "people-filter-chip";
-      button.dataset.peopleTagKey = tag.key;
-      button.textContent = `${tag.label} (${tag.count})`;
-      button.addEventListener("click", () => {
-        setActivePeopleTag(tag.key, { collapseFilters: true });
-      });
-      chips.appendChild(button);
+      button.dataset.peopleTagKey = topic.key;
+      appendTopicLabel(button, topic);
+      if (topic.count) {
+        const count = document.createElement("span");
+        count.className = "people-filter-chip__count";
+        count.textContent = topic.count;
+        button.append(" ", count);
+      }
+      return button;
     });
 
-    peopleFilterBar.append(peopleFilterToggle, chips);
-    updatePeopleFilterToggle();
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "people-topics-more link-button";
+    chips.replaceChildren(...buttons, more);
+
+    // Phones get the same topics as a single select instead of rows of chips.
+    const select = peopleFilter.elements.topic;
+    select.closest(".field").hidden = !topics.length;
+    select.replaceChildren(
+      new Option("All topics", ""),
+      ...topics.map((topic) => new Option(
+        `${[topic.label, topicLabels[topic.key]].filter(Boolean).join(" ")} (${topic.count})`,
+        topic.key
+      ))
+    );
+  }
+
+  function layoutPeopleTopics() {
+    const chips = Array.from(peopleFilter.querySelectorAll(".people-filter-chip"));
+    const more = peopleFilter.querySelector(".people-topics-more");
+    if (!more) {
+      return;
+    }
+
+    peopleFilter.elements.topic.value = peopleFilterState.topic;
+    const limit = 6;
+    const collapsible = chips.length > limit + 1;
+    chips.forEach((chip, index) => {
+      const active = chip.dataset.peopleTagKey === peopleFilterState.topic;
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+      chip.hidden = collapsible && !peopleFilterState.expanded && index >= limit && !active;
+    });
+    more.hidden = !collapsible;
+    more.setAttribute("aria-expanded", peopleFilterState.expanded ? "true" : "false");
+    more.textContent = peopleFilterState.expanded ? "Fewer topics" : `${chips.length - limit} more topics`;
   }
 
   function collectPeopleTags(people) {
@@ -1191,64 +1286,142 @@
     });
   }
 
-  function setActivePeopleTag(key, options = {}) {
-    const normalizedKey = normalizePeopleTagKey(key);
-    activePeopleTagKey = normalizedKey;
-    if (options.collapseFilters) {
-      peopleFiltersExpanded = false;
-    }
-    applyPeopleTagFilter();
-  }
-
-  function updatePeopleFilterToggle() {
-    if (!peopleFilterBar || !peopleFilterToggle) {
+  function applyPeopleFilter(options = {}) {
+    if (!peopleFilter || !peopleContainer) {
       return;
     }
 
-    peopleFilterBar.classList.toggle("is-expanded", peopleFiltersExpanded);
-    peopleFilterToggle.setAttribute("aria-expanded", peopleFiltersExpanded ? "true" : "false");
-
-    const value = peopleFilterToggle.querySelector(".people-filter-toggle__value");
-    if (!value) {
-      return;
-    }
-
-    const activeButton = Array.from(peopleFilterBar.querySelectorAll(".people-filter-chip"))
-      .find((button) => normalizePeopleTagKey(button.dataset.peopleTagKey || "") === activePeopleTagKey);
-    value.textContent = activeButton ? activeButton.textContent.trim() : "All";
-  }
-
-  function applyPeopleTagFilter() {
-    if (!peopleContainer) {
-      return;
-    }
-
+    const words = searchWords(peopleFilterState.query);
+    const topic = peopleFilterState.topic;
     const cards = Array.from(peopleContainer.querySelectorAll(".people-card"));
+    let shown = 0;
+
     cards.forEach((card) => {
-      const tags = String(card.dataset.peopleTags || "")
-        .split("|")
-        .filter(Boolean);
-      const visible = !activePeopleTagKey || tags.includes(activePeopleTagKey);
+      const tags = String(card.dataset.peopleTags || "").split("|").map(normalizePeopleTagKey);
+      const visible = (!topic || tags.includes(topic)) && matchesWords(card.dataset.search, words);
       card.hidden = !visible;
+      shown += visible ? 1 : 0;
     });
 
-    const sections = Array.from(peopleContainer.querySelectorAll(".people-section"));
-    sections.forEach((section) => {
-      const visibleCard = section.querySelector(".people-card:not([hidden])");
-      section.hidden = !visibleCard;
+    peopleContainer.querySelectorAll(".people-section").forEach((section) => {
+      const visible = section.querySelectorAll(".people-card:not([hidden])").length;
+      section.hidden = !visible;
+      section.querySelector(".people-section-count").textContent = visible;
     });
 
-    const toggles = Array.from(document.querySelectorAll("[data-people-tag-key]"));
-    toggles.forEach((button) => {
-      const key = normalizePeopleTagKey(button.dataset.peopleTagKey || "");
-      const isActive = key === activePeopleTagKey;
-      const isAll = !key;
-      const active = isAll ? !activePeopleTagKey : isActive;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-pressed", active ? "true" : "false");
-    });
+    const filtering = Boolean(words.length || topic);
+    peopleFilter.querySelector(".toolbar__status").textContent = filtering
+      ? `${shown} of ${cards.length} people`
+      : `${cards.length} people`;
+    peopleFilter.querySelector("[type=reset]").hidden = !filtering || !shown;
+    byId("people-empty").hidden = shown > 0;
+    layoutPeopleTopics();
+    layoutPeopleJump();
 
-    updatePeopleFilterToggle();
+    if (options.updateUrl) {
+      writeFilterToLocation({ q: peopleFilterState.query.trim(), topic });
+    }
+  }
+
+  function layoutPeopleJump() {
+    const jump = byId("people-jump");
+    const sections = Array.from(peopleContainer.querySelectorAll(".people-section:not([hidden])"));
+    jump.hidden = sections.length < 2;
+    jump.replaceChildren(...sections.map((section) => {
+      const heading = section.querySelector(".people-section-title");
+      const link = document.createElement("a");
+      link.href = `#${heading.id}`;
+      const count = heading.querySelector(".people-section-count").textContent;
+      link.append(buildText("span", "jump__label", heading.firstChild.textContent.trim()), " ", count);
+      return link;
+    }));
+  }
+
+  function searchWords(value) {
+    return String(value || "").normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
+  }
+
+  function matchesWords(haystack, words) {
+    const text = String(haystack || "").normalize("NFKC").toLowerCase();
+    return words.every((word) => text.includes(word));
+  }
+
+  function writeFilterToLocation(values) {
+    const params = new URLSearchParams();
+    Object.entries(values).forEach(([key, value]) => {
+      if (value) {
+        params.set(key, value);
+      }
+    });
+    const query = params.toString();
+    history.replaceState(history.state, "", `${location.pathname}${query ? `?${query}` : ""}`);
+  }
+
+  function setupPublicationFilter() {
+    const form = byId("publication-filter");
+    if (!form) {
+      return;
+    }
+
+    const search = form.elements.q;
+    const year = form.elements.year;
+    const params = new URLSearchParams(location.search);
+    search.value = params.get("q") || "";
+    let wantedYear = params.get("year") || "";
+
+    const apply = (updateUrl) => {
+      // A year may exist only in the live rows, so keep asking for it until they arrive.
+      year.value = wantedYear;
+      if (year.selectedIndex < 0) {
+        year.value = "";
+      }
+      const groups = Array.from(publicationArchive.querySelectorAll("[data-publication-group]"));
+      const cards = Array.from(publicationArchive.querySelectorAll(".publication-card"));
+      const words = searchWords(search.value);
+      let shown = 0;
+      cards.forEach((card) => {
+        const cardYear = card.dataset.year || "Undated";
+        const visible = (!year.value || cardYear === year.value) && matchesWords(card.dataset.search, words);
+        card.hidden = !visible;
+        shown += visible ? 1 : 0;
+      });
+      groups.forEach((group) => {
+        group.hidden = !group.querySelector(".publication-card:not([hidden])");
+      });
+
+      const filtering = Boolean(words.length || year.value);
+      form.querySelector(".toolbar__status").textContent = filtering
+        ? `${shown} of ${cards.length} publications`
+        : `${cards.length} publications`;
+      form.querySelector("[type=reset]").hidden = !filtering || !shown;
+      byId("publication-empty").hidden = shown > 0;
+      if (updateUrl) {
+        writeFilterToLocation({ q: search.value.trim(), year: year.value });
+      }
+    };
+
+    const clear = () => {
+      search.value = "";
+      wantedYear = "";
+      apply(true);
+      search.focus({ preventScroll: true });
+    };
+
+    form.hidden = false;
+    form.addEventListener("submit", (event) => event.preventDefault());
+    form.addEventListener("input", (event) => {
+      if (event.target === year) {
+        wantedYear = year.value;
+      }
+      apply(true);
+    });
+    form.addEventListener("reset", (event) => {
+      event.preventDefault();
+      clear();
+    });
+    document.querySelector("[data-clear-publications]").addEventListener("click", clear);
+    applyPublicationFilter = () => apply(false);
+    apply(false);
   }
 
   function setupPeopleModal() {
@@ -1256,28 +1429,53 @@
       return;
     }
 
-    const closeTargets = Array.from(peopleModal.querySelectorAll("[data-modal-close]"));
-    closeTargets.forEach((target) => {
-      target.addEventListener("click", () => {
-        closePeopleModal({ pushHistory: true });
-      });
-    });
-
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || peopleModal.hidden) {
+    peopleContainer.addEventListener("click", (event) => {
+      const link = event.target.closest(".people-open-photo, .people-open-name");
+      const card = link ? link.closest("[data-username]") : null;
+      const person = card ? peopleByUsername.get(card.dataset.username) : null;
+      // Modified clicks and people we have no data for keep the plain link.
+      if (!person || isModifiedClick(event)) {
         return;
       }
 
       event.preventDefault();
-      closePeopleModal({ pushHistory: true });
+      openPeopleModal(person, { pushHistory: true });
+    });
+
+    peopleModal.addEventListener("click", (event) => {
+      const topic = event.target.closest(".topic");
+      if (topic && !isModifiedClick(event)) {
+        event.preventDefault();
+        hidePeopleModal();
+        history.replaceState({}, "", PEOPLE_LIST_PATH);
+        peopleFilterState.query = "";
+        peopleFilter.elements.q.value = "";
+        setPeopleTopic(topic.dataset.peopleTagKey);
+        window.scrollTo(0, 0);
+        return;
+      }
+      if (event.target.closest("[data-modal-close]")) {
+        dismissPeopleModal();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !peopleModal.hidden) {
+        event.preventDefault();
+        dismissPeopleModal();
+      }
     });
 
     window.addEventListener("popstate", () => {
-      syncPeopleModalFromLocation();
+      if (!extractPeopleFromLocation()) {
+        readPeopleFilterFromLocation();
+        applyPeopleFilter();
+      }
+      syncPeopleModalFromLocation(true);
     });
   }
 
-  function syncPeopleModalFromLocation() {
+  function syncPeopleModalFromLocation(isFinal) {
     if (!peopleModal) {
       return;
     }
@@ -1285,33 +1483,35 @@
     const requested = extractPeopleFromLocation();
 
     if (!requested) {
-      updatePeopleDocumentTitle();
-      if (!peopleModal.hidden) {
-        closePeopleModal({ pushHistory: false });
+      hidePeopleModal();
+      return;
+    }
+    if (peopleModal.dataset.people && !isFinal) {
+      return;
+    }
+
+    const person = findPeopleByRouteToken(requested);
+    if (!person) {
+      // Wait for the live sheet before deciding that somebody does not exist.
+      if (isFinal) {
+        reportMissingPerson(requested);
       }
       return;
     }
 
-    if (!peopleByUsername.size) {
-      return;
-    }
-
-    const people = findPeopleByRouteToken(requested);
-    if (!people) {
-      updatePeopleDocumentTitle();
-      if (!peopleModal.hidden) {
-        closePeopleModal({ pushHistory: false });
-      }
-
-      history.replaceState({}, "", PEOPLE_LIST_PATH);
-      return;
-    }
-
-    openPeopleModal(people, { pushHistory: false });
+    openPeopleModal(person, { pushHistory: false });
 
     if (location.search) {
-      history.replaceState({ people: people.username }, "", buildPeoplePath(people.username));
+      history.replaceState({}, "", buildPeoplePath(person.username));
     }
+  }
+
+  function reportMissingPerson(token) {
+    hidePeopleModal();
+    const notice = byId("people-notice");
+    notice.textContent = `No profile found for “${token}”. Everyone currently listed is below.`;
+    notice.hidden = false;
+    history.replaceState({}, "", PEOPLE_LIST_PATH);
   }
 
   function findPeopleByRouteToken(token) {
@@ -1369,140 +1569,156 @@
     return `${PEOPLE_LIST_PATH}${encodeURIComponent(String(username || "").trim())}/`;
   }
 
-  function openPeopleModal(people, options = {}) {
-    const { pushHistory = false, replaceHistory = false } = options;
-
-    if (
-      !peopleModal ||
-      !peopleModalPhoto ||
-      !peopleModalName ||
-      !peopleModalMeta ||
-      !peopleModalContent ||
-      !peopleModalLinks
-    ) {
+  function openPeopleModal(person, options = {}) {
+    const { pushHistory = false } = options;
+    if (!peopleModal) {
       return;
     }
 
     const wasHidden = peopleModal.hidden;
-    const photoSource = people.photo || FALLBACK_PEOPLE_PHOTO;
-
-    peopleModalPhoto.onerror = () => {
-      if (peopleModalPhoto.src.includes(FALLBACK_PEOPLE_PHOTO)) {
-        peopleModalPhoto.onerror = null;
-        return;
-      }
-
-      peopleModalPhoto.src = FALLBACK_PEOPLE_PHOTO;
-      updatePeoplePhotoMode(peopleModalPhoto, FALLBACK_PEOPLE_PHOTO);
-      peopleModalPhoto.onerror = null;
-    };
-    peopleModalPhoto.src = photoSource;
-    updatePeoplePhotoMode(peopleModalPhoto, photoSource);
-    peopleModalPhoto.alt = `${people.name} profile photo`;
-    peopleModalName.textContent = people.name;
-    peopleModalMeta.textContent = composePeopleMeta(people);
-
-    if (peopleModalTags) {
-      peopleModalTags.innerHTML = "";
-      const tags = Array.isArray(people.tags) ? people.tags : [];
-
-      if (tags.length) {
-        tags.forEach((tag) => {
-          const item = document.createElement("span");
-          item.className = "people-modal-tag";
-          item.textContent = `#${tag.label}`;
-          peopleModalTags.appendChild(item);
-        });
-        peopleModalTags.hidden = false;
-      } else {
-        peopleModalTags.hidden = true;
-      }
+    // Refilling an unchanged profile would drop keyboard focus inside it.
+    const signature = profileSignature(person);
+    if (wasHidden || signature !== openProfileSignature) {
+      fillProfile("people-modal", person, 3);
+      openProfileSignature = signature;
     }
-
-    if (peopleModalDesc) {
-      const summary = String(people.description || "").trim();
-      peopleModalDesc.textContent = summary;
-      peopleModalDesc.hidden = !summary;
-    }
-
-    renderPeopleProfileMarkdown(people.profileMarkdown);
-    renderPeopleModalLinks(people);
-    renderPeopleModalPublications(people);
 
     peopleModal.hidden = false;
-    peopleModal.setAttribute("data-people", people.username);
+    peopleModal.dataset.people = person.username;
     document.body.classList.add("modal-open");
-    updatePeopleDocumentTitle(people);
+    setPageInert(true);
+    document.title = `${person.name} | HAIX Lab`;
 
     if (wasHidden) {
-      lastFocusedElementBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (peopleModalCloseButton) {
-        peopleModalCloseButton.focus({ preventScroll: true });
-      }
+      peopleModal.querySelector(".people-modal__dialog").scrollTop = 0;
+      peopleModalCloseButton.focus({ preventScroll: true });
     }
 
     if (pushHistory) {
-      const targetPath = buildPeoplePath(people.username);
-      const shouldPush = location.pathname !== targetPath || location.search || location.hash;
-      if (shouldPush) {
-        const method = replaceHistory ? "replaceState" : "pushState";
-        history[method]({ people: people.username }, "", targetPath);
-      }
+      history.pushState({ openedFromList: true }, "", buildPeoplePath(person.username));
     }
   }
 
-  function closePeopleModal(options = {}) {
-    const { pushHistory = false, replaceHistory = false } = options;
+  function profileSignature(person) {
+    return JSON.stringify([person, publicationsByUsername.get(person.username)]);
+  }
 
+  function isModifiedClick(event) {
+    return Boolean(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+  }
+
+  // lang on Chinese text, so screen readers pronounce it as Chinese
+  function markLanguage(node, text) {
+    if (/\p{Script=Han}/u.test(text)) {
+      node.lang = "zh-Hant";
+    } else {
+      node.removeAttribute("lang");
+    }
+    return node;
+  }
+
+  function setPageInert(inert) {
+    Array.from(document.body.children).forEach((node) => {
+      if (node !== peopleModal && node.tagName !== "SCRIPT") {
+        node.inert = inert;
+      }
+    });
+  }
+
+  // Shared by the People dialog and the standalone profile page.
+  function fillProfile(prefix, person, level) {
+    const part = (name) => byId(`${prefix}-${name}`);
+
+    const photo = part("photo");
+    photo.alt = person.name;
+    setImage(photo, person.photo, FALLBACK_PEOPLE_PHOTO);
+    part("name").textContent = person.name;
+    markLanguage(part("name"), person.name);
+    part("meta").textContent = composePeopleMeta(person);
+
+    const description = part("desc");
+    description.textContent = person.description;
+    description.hidden = !person.description;
+
+    const links = buildPeopleLinks(person);
+    part("links").replaceChildren(...(links ? [links] : []));
+
+    const topics = part("tags");
+    topics.replaceChildren();
+    topics.hidden = !person.tags.length;
+    if (person.tags.length) {
+      const list = document.createElement("ul");
+      person.tags.forEach((tag) => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.className = "topic";
+        link.href = `${PEOPLE_LIST_PATH}?topic=${encodeURIComponent(tag.key)}`;
+        link.dataset.peopleTagKey = tag.key;
+        appendTopicLabel(link, tag);
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      topics.append(buildText(`h${level}`, "profile-label", "Topics"), list);
+    }
+
+    const markdown = String(person.profileMarkdown || "").trim();
+    const content = part("content");
+    content.replaceChildren(...(markdown ? [parseMarkdownToFragment(markdown)] : []));
+    if (markdown && !markdown.startsWith("#")) {
+      const label = peopleSectionKey(person) === "alumni" ? "Thesis" : "About";
+      content.prepend(buildText(`h${level}`, "profile-label", label));
+    }
+    fillProfilePublications(part("publications"), person, level);
+  }
+
+  function fillProfilePublications(container, person, level) {
+    const publications = publicationsByUsername.get(person.username) || [];
+    container.replaceChildren();
+    container.hidden = !publications.length;
+    if (!publications.length) {
+      return;
+    }
+
+    const heading = buildText(`h${level}`, "profile-label", "Publications ");
+    heading.appendChild(buildText("span", "people-section-count", publications.length));
+    const list = document.createElement("div");
+    list.className = "publication-list publication-list--compact";
+    list.append(...publications.map((publication) => buildPublicationCard(publication, level + 1)));
+    container.append(heading, list);
+  }
+
+  function refreshProfilePage() {
+    const person = peopleByUsername.get(profilePage.dataset.profile);
+    if (person) {
+      fillProfile("profile", person, 2);
+    }
+  }
+
+  function hidePeopleModal() {
     if (!peopleModal || peopleModal.hidden) {
       return;
     }
 
+    const card = findPeopleCard(peopleModal.dataset.people);
     peopleModal.hidden = true;
-    peopleModal.removeAttribute("data-people");
+    delete peopleModal.dataset.people;
     document.body.classList.remove("modal-open");
-    updatePeopleDocumentTitle();
-
-    if (lastFocusedElementBeforeModal && document.contains(lastFocusedElementBeforeModal)) {
-      lastFocusedElementBeforeModal.focus({ preventScroll: true });
-    }
-    lastFocusedElementBeforeModal = null;
-
-    if (pushHistory) {
-      const shouldPush = location.pathname !== PEOPLE_LIST_PATH || location.search || location.hash;
-      if (shouldPush) {
-        const method = replaceHistory ? "replaceState" : "pushState";
-        history[method]({}, "", PEOPLE_LIST_PATH);
-      }
-    }
-  }
-
-  function renderPeopleModalLinks(people) {
-    peopleModalLinks.innerHTML = "";
-    const links = buildPeopleLinks(people);
-    if (links) {
-      peopleModalLinks.appendChild(links);
-    }
-  }
-
-  function updatePeopleDocumentTitle(people) {
-    if (people && people.name) {
-      document.title = `${people.name} | HAIX Lab`;
-      return;
-    }
-
+    setPageInert(false);
     document.title = defaultDocumentTitle;
+
+    if (card) {
+      card.querySelector(".people-open-name").focus({ preventScroll: true });
+    }
   }
 
-  function renderPeopleProfileMarkdown(markdownText) {
-    peopleModalContent.innerHTML = "";
-    const normalized = String(markdownText || "").trim();
-
-    if (!normalized) {
+  function dismissPeopleModal() {
+    if (history.state && history.state.openedFromList) {
+      history.back();
       return;
     }
 
-    peopleModalContent.appendChild(parseMarkdownToFragment(normalized));
+    hidePeopleModal();
+    history.pushState({}, "", PEOPLE_LIST_PATH);
   }
 
   function parseMarkdownToFragment(markdownText) {
@@ -1687,68 +1903,46 @@
     return toSafeExternalUrl(cleaned);
   }
 
+  // Keep in step with layouts/partials/haix/research-areas.html
   function renderResearch(researchItems) {
-    if (!researchContainer) {
-      return;
-    }
-
-    researchContainer.innerHTML = "";
+    const current = researchContainer.querySelector(".research-topic");
+    const headingTag = current ? current.tagName.toLowerCase() : "h3";
 
     if (!researchItems.length) {
-      researchContainer.appendChild(buildNote("No research rows found in CSV."));
+      researchContainer.replaceChildren(buildNote("Research areas will be listed here soon."));
       return;
     }
 
     const list = document.createElement("ul");
-    list.className = "plain-list research-list";
-
+    list.className = "research-list";
     researchItems.forEach((item) => {
       const row = document.createElement("li");
-
       if (item.topic) {
-        const topic = document.createElement("b");
-        topic.textContent = item.topic;
-        row.appendChild(topic);
+        row.appendChild(buildText(headingTag, "research-topic", item.topic));
       }
-
-      if (item.topic && item.description) {
-        row.appendChild(document.createTextNode(` - ${item.description}`));
-      } else if (item.description) {
-        row.appendChild(document.createTextNode(item.description));
+      if (item.description) {
+        const description = document.createElement("p");
+        description.textContent = item.description;
+        row.appendChild(description);
       }
-
       list.appendChild(row);
     });
-
-    researchContainer.appendChild(list);
+    researchContainer.replaceChildren(list);
   }
 
-  function updatePeoplePhotoMode(photo, source) {
-    // Styling handled in CSS
-  }
-
-  function composePeopleMeta(people) {
-    const meta = [];
-    const primaryMeta = people.degree || people.role;
-
-    if (primaryMeta) {
-      meta.push(primaryMeta);
-    }
-
-    if (people.year) {
-      meta.push(people.year);
-    }
-
-    return meta.join(" • ") || "People";
+  // The sheet stores the admission year; profiles spell that out, list rows stay short.
+  function composePeopleMeta(person, short = false) {
+    const year = person.year && !short ? `${person.year} cohort` : person.year;
+    return [person.role, person.degree, year].filter(Boolean).join(" · ") || "Member";
   }
 
   function buildPeopleLinks(people) {
     const linkItems = [
-      { label: "Email", url: toSafeMailto(people.email), type: "email", external: false },
-      { label: "GitHub", url: toSafeExternalUrl(people.github), type: "github", external: true },
-      { label: "ORCID", url: toSafeExternalUrl(people.orcid), type: "orcid", external: true },
-      { label: "Google Scholar", url: toSafeExternalUrl(people.scholar), type: "scholar", external: true },
-      { label: "Website", url: toSafeExternalUrl(people.website), type: "website", external: true }
+      { label: "Email", url: toSafeMailto(people.email), external: false },
+      { label: "GitHub", url: toSafeExternalUrl(people.github), external: true },
+      { label: "ORCID", url: toSafeExternalUrl(people.orcid), external: true },
+      { label: "Scholar", url: toSafeExternalUrl(people.scholar), external: true },
+      { label: "Website", url: toSafeExternalUrl(people.website), external: true }
     ].filter((item) => item.url);
 
     if (!linkItems.length) {
@@ -1760,137 +1954,139 @@
 
     linkItems.forEach((item) => {
       const link = document.createElement("a");
-      link.className = `people-link people-link--${item.type}`;
+      link.className = "people-link";
       link.href = item.url;
       if (item.external) {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
       }
-      link.title = item.label;
-      link.setAttribute("aria-label", item.label);
-      link.appendChild(createPeopleLinkIcon(item.type));
+      link.textContent = item.label;
       container.appendChild(link);
     });
 
     return container;
   }
 
-  function createPeopleLinkIcon(type) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "18");
-    svg.setAttribute("height", "18");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.8");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    svg.setAttribute("aria-hidden", "true");
-    svg.classList.add("people-link-icon");
-
-    const drawPath = (d) => {
-      const path = document.createElementNS(ns, "path");
-      path.setAttribute("d", d);
-      svg.appendChild(path);
-    };
-
-    if (type === "email") {
-      drawPath("M3 6h18v12H3z");
-      drawPath("m3 8 7.1 5.2a3 3 0 0 0 3.8 0L21 8");
-      return svg;
+  function renderPublications(publications) {
+    if (!publications.length) {
+      publicationsContainer.replaceChildren(buildNote("No publications listed yet."));
+      return;
     }
 
-    if (type === "github") {
-      drawPath("M9 19c-5 1.5-5-2.5-7-3");
-      drawPath("M14 22v-3.8a3.5 3.5 0 0 0-.9-2.6c3.1-.4 6.4-1.6 6.4-7a5.4 5.4 0 0 0-1.5-3.8c.3-1.1.2-2.4-.1-3.5 0 0-1-.3-3.3 1.3a11.2 11.2 0 0 0-6 0C6.3 1 5.3 1.3 5.3 1.3c-.4 1.1-.4 2.3-.1 3.5a5.4 5.4 0 0 0-1.5 3.8c0 5.4 3.3 6.6 6.4 7a3.5 3.5 0 0 0-.9 2.6V22");
-      return svg;
-    }
-
-    if (type === "orcid") {
-      drawPath("M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z");
-      drawPath("M8 8h.01");
-      drawPath("M8 10.5v5");
-      drawPath("M12 10.5h2.4a2.5 2.5 0 0 1 0 5H12z");
-      return svg;
-    }
-
-    if (type === "scholar") {
-      drawPath("M3 9l9-4 9 4-9 4-9-4z");
-      drawPath("M7 11v4.3c0 1.7 2.2 3 5 3s5-1.3 5-3V11");
-      drawPath("M19 10.7V15");
-      return svg;
-    }
-
-    drawPath("M14 5h5v5");
-    drawPath("M10 14 19 5");
-    drawPath("M19 13v6H5V5h6");
-    return svg;
+    const limit = Number(publicationsContainer.dataset.limit) || publications.length;
+    publicationsContainer.replaceChildren(
+      ...publications.slice(0, limit).map((publication) => buildPublicationCard(publication, 3))
+    );
   }
 
-  function renderPublications(publications) {
-    if (!publicationsContainer) {
-      return;
-    }
+  // The Research page list. Keep in step with layouts/research/list.html
+  function renderPublicationArchive(publications) {
+    const regular = publications.filter((publication) => publication.category !== "late-breaking");
+    const lateBreaking = publications.filter((publication) => publication.category === "late-breaking");
+    const lateSection = byId("late-breaking-work");
 
-    publicationsContainer.innerHTML = "";
-
-    if (!publications.length) {
-      publicationsContainer.appendChild(buildNote("No publication rows found in CSV."));
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-
-    const limit = Number(publicationsContainer.dataset.limit);
-    const visiblePublications = Number.isInteger(limit) && limit > 0
-      ? publications.slice(0, limit)
-      : publications;
-
-    visiblePublications.forEach((publication, index) => {
-      const card = document.createElement("article");
-      card.className = publication.highlight ? "publication-card publication-card--highlight" : "publication-card";
-      card.style.animationDelay = `${Math.min(index * 65, 450)}ms`;
-
-      const thumb = document.createElement("img");
-      thumb.className = "publication-thumb";
-      thumb.src = publication.thumbnail || FALLBACK_PAPER_THUMB;
-      thumb.alt = `${publication.title} thumbnail`;
-      thumb.loading = "lazy";
-      thumb.addEventListener("error", () => {
-        thumb.src = FALLBACK_PAPER_THUMB;
-      });
-
-      const meta = document.createElement("div");
-      meta.className = "publication-meta";
-
-      const title = document.createElement("h4");
-      title.textContent = publication.title;
-
-      const author = buildPublicationAuthors(publication);
-
-      const venue = document.createElement("p");
-      venue.textContent = composeVenueText(publication);
-
-      meta.append(title, author, venue);
-
-      if (publication.award) {
-        const award = document.createElement("p");
-        award.className = "publication-note";
-        award.textContent = publication.award;
-        meta.appendChild(award);
-      }
-
-      const links = buildPublicationLinks(publication);
-      if (links) {
-        meta.appendChild(links);
-      }
-
-      card.append(thumb, meta);
-      fragment.appendChild(card);
+    const byYear = new Map();
+    regular.forEach((publication) => {
+      const label = publication.year || "Undated";
+      byYear.set(label, [...(byYear.get(label) || []), publication]);
     });
 
-    publicationsContainer.appendChild(fragment);
+    const restore = rememberReadingPosition([publicationArchive, lateSection]);
+    publicationArchive.replaceChildren(...Array.from(byYear, ([label, items]) => {
+      const group = document.createElement("section");
+      group.className = "ledger ledger--year";
+      group.dataset.publicationGroup = "";
+      group.setAttribute("aria-label", label === "Undated" ? "Undated publications" : `Publications from ${label}`);
+      const list = document.createElement("div");
+      list.className = "ledger__body publication-list";
+      list.append(...items.map((publication) => buildPublicationCard(publication, 4)));
+      group.append(buildText("h3", "year-label", label), list);
+      return group;
+    }));
+    byId("publications").hidden = !regular.length;
+    const jump = byId("jump-publications");
+    jump.hidden = !regular.length;
+    jump.querySelector(".jump__label").textContent = `Go to ${regular.length} publications`;
+
+    lateSection.hidden = !lateBreaking.length;
+    lateSection.querySelector(".publication-list")
+      .replaceChildren(...lateBreaking.map((publication) => buildPublicationCard(publication, 3)));
+    const lateJump = byId("jump-late-breaking");
+    if (lateBreaking.length) {
+      const link = lateJump || document.createElement("a");
+      link.id = "jump-late-breaking";
+      link.href = "#late-breaking-work";
+      link.replaceChildren(buildText("span", "jump__label", "Late-breaking work"), ` ${lateBreaking.length}`);
+      jump.after(link);
+    } else if (lateJump) {
+      lateJump.remove();
+    }
+
+    byId("publication-filter").elements.year
+      .replaceChildren(new Option("All years", ""), ...Array.from(byYear.keys(), (label) => new Option(label, label)));
+    applyPublicationFilter();
+    restore();
+  }
+
+  // Replacing a long list must not move what the reader is looking at or drop focus.
+  function rememberReadingPosition(containers) {
+    const cards = () => containers.flatMap((node) => Array.from(node.querySelectorAll(".publication-card[id]")));
+    const find = (id) => cards().find((card) => card.id === id);
+    const reading = window.scrollY > 0 ? cards().find((card) => card.getBoundingClientRect().bottom > 0) : null;
+    const top = reading && reading.getBoundingClientRect().top < window.innerHeight ? reading.getBoundingClientRect().top : null;
+    const focused = document.activeElement;
+    const focusedCard = focused && containers.some((node) => node.contains(focused)) ? focused.closest(".publication-card[id]") : null;
+    const focusedIndex = focusedCard ? Array.from(focusedCard.querySelectorAll("a")).indexOf(focused) : -1;
+
+    return () => {
+      const card = top === null ? null : find(reading.id);
+      if (card && !card.hidden) {
+        window.scrollBy({ top: card.getBoundingClientRect().top - top, behavior: "instant" });
+      }
+      const nextFocus = focusedCard ? find(focusedCard.id) : null;
+      const link = nextFocus ? nextFocus.querySelectorAll("a")[focusedIndex] : null;
+      if (link) {
+        link.focus({ preventScroll: true });
+      }
+    };
+  }
+
+  // Keep in step with layouts/partials/haix/publication.html
+  function buildPublicationCard(publication, level) {
+    const card = document.createElement("article");
+    card.className = "publication-card";
+    if (publicationArchive && publication.key) {
+      card.id = publication.key;
+    }
+    card.dataset.year = publication.year;
+    card.dataset.search = [publication.title, publication.authors, publication.proceedings, publication.year, publication.award]
+      .join(" ")
+      .toLowerCase();
+
+    const thumb = document.createElement("img");
+    thumb.className = "publication-thumb";
+    thumb.alt = "";
+    thumb.loading = "lazy";
+    thumb.decoding = "async";
+    setImage(thumb, publication.thumbnail, FALLBACK_PAPER_THUMB);
+
+    const meta = document.createElement("div");
+    meta.className = "publication-meta";
+    meta.append(
+      buildText(`h${level}`, "publication-title", publication.title),
+      buildPublicationAuthors(publication),
+      buildText("p", "publication-venue", composeVenueText(publication))
+    );
+    if (publication.award) {
+      meta.appendChild(buildText("p", "publication-note", publication.award));
+    }
+    const links = buildPublicationLinks(publication);
+    if (links) {
+      meta.appendChild(links);
+    }
+
+    card.append(thumb, meta);
+    return card;
   }
 
   function cachePublicationParticipation(publications) {
@@ -1912,87 +2108,12 @@
     });
   }
 
-  function refreshOpenPeopleModalPublications() {
-    if (!peopleModal || peopleModal.hidden) {
-      return;
+  function refreshOpenPeopleModal() {
+    const person = peopleModal && !peopleModal.hidden ? peopleByUsername.get(peopleModal.dataset.people) : null;
+    if (person && profileSignature(person) !== openProfileSignature) {
+      fillProfile("people-modal", person, 3);
+      openProfileSignature = profileSignature(person);
     }
-
-    const username = peopleModal.getAttribute("data-people");
-    const people = username ? peopleByUsername.get(username) : null;
-    if (people) {
-      renderPeopleModalPublications(people);
-    }
-  }
-
-  function renderPeopleModalPublications(people) {
-    if (!peopleModalPublications || !people || !people.username) {
-      return;
-    }
-
-    const publications = publicationsByUsername.get(people.username) || [];
-    peopleModalPublications.innerHTML = "";
-
-    if (!publications.length) {
-      peopleModalPublications.hidden = true;
-      return;
-    }
-
-    const heading = document.createElement("h4");
-    heading.textContent = "Publications";
-
-    const list = document.createElement("div");
-    list.className = "people-publication-list";
-
-    publications.forEach((publication) => {
-      list.appendChild(buildPeoplePublicationItem(publication));
-    });
-
-    peopleModalPublications.append(heading, list);
-    peopleModalPublications.hidden = false;
-  }
-
-  function buildPeoplePublicationItem(publication) {
-    const item = document.createElement("article");
-    item.className = "people-publication";
-
-    const thumb = document.createElement("img");
-    thumb.className = "people-publication-thumb";
-    thumb.src = publication.thumbnail || FALLBACK_PAPER_THUMB;
-    thumb.alt = `${publication.title} thumbnail`;
-    thumb.loading = "lazy";
-    thumb.decoding = "async";
-    thumb.addEventListener("error", () => {
-      if (thumb.src.includes(FALLBACK_PAPER_THUMB)) {
-        return;
-      }
-      thumb.src = FALLBACK_PAPER_THUMB;
-    });
-
-    const main = document.createElement("div");
-    main.className = "people-publication-main";
-
-    const title = document.createElement("h5");
-    title.textContent = publication.title;
-    main.appendChild(title);
-
-    const venue = document.createElement("p");
-    venue.textContent = composeVenueText(publication);
-    main.appendChild(venue);
-
-    if (publication.award) {
-      const award = document.createElement("p");
-      award.className = "publication-note";
-      award.textContent = publication.award;
-      main.appendChild(award);
-    }
-
-    const links = buildPublicationLinks(publication);
-    if (links) {
-      main.appendChild(links);
-    }
-
-    item.append(thumb, main);
-    return item;
   }
 
   function buildPublicationAuthors(publication) {
@@ -2005,37 +2126,18 @@
       return container;
     }
 
-    authors.forEach((author) => {
-      if (author.person) {
-        const link = document.createElement("a");
-        link.className = "publication-author";
-        link.href = buildPeoplePath(author.person.username);
-        link.title = `${author.name} profile`;
-
-        const photo = document.createElement("img");
-        const photoSource = author.person.photo || FALLBACK_PEOPLE_PHOTO;
-        photo.src = photoSource;
-        photo.alt = "";
-        photo.loading = "lazy";
-        photo.decoding = "async";
-        photo.addEventListener("error", () => {
-          if (photo.src.includes(FALLBACK_PEOPLE_PHOTO)) {
-            return;
-          }
-          photo.src = FALLBACK_PEOPLE_PHOTO;
-        });
-
-        const name = document.createElement("span");
-        name.textContent = author.name;
-        link.append(photo, name);
-        container.appendChild(link);
+    authors.forEach((author, index) => {
+      if (index) {
+        container.append(", ");
+      }
+      if (!author.person) {
+        container.append(author.name);
         return;
       }
-
-      const plain = document.createElement("span");
-      plain.className = "publication-author publication-author--plain";
-      plain.textContent = author.name;
-      container.appendChild(plain);
+      const link = document.createElement("a");
+      link.href = buildPeoplePath(author.person.username);
+      link.textContent = author.name;
+      container.appendChild(link);
     });
 
     return container;
@@ -2064,9 +2166,9 @@
 
   function parsePublicationAuthorUsernames(value) {
     return String(value || "")
-      .split(/[;,|/、，]+/)
-      .map((username) => slugifyUsername(username))
-      .filter(Boolean);
+      // Blanks keep their place, so an outside author never shifts the next link.
+      .split(/[;,|/、，]/)
+      .map((username) => slugifyUsername(username));
   }
 
   function findPublicationAuthorPerson(name, username) {
@@ -2082,62 +2184,74 @@
   }
 
   function renderNews(newsItems) {
-    if (!newsContainer) {
-      return;
+    // An undated row is a standing notice such as recruitment: first on the
+    // News page, and in "Join & visit" on the homepage.
+    const standing = newsItems.filter((item) => !item.dateDisplay);
+    const dated = newsItems.filter((item) => item.dateDisplay);
+
+    if (standingNewsContainer) {
+      standingNewsContainer.replaceChildren(...standing.map(buildStandingNotice));
     }
 
-    newsContainer.innerHTML = "";
+    const datedOnly = newsContainer.dataset.datedOnly !== undefined;
+    const limit = Number(newsContainer.dataset.limit) || newsItems.length;
+    const visible = (datedOnly ? dated : [...standing, ...dated]).slice(0, limit);
+    newsContainer.replaceChildren(...(visible.length ? visible.map((item) => buildNewsItem(item, datedOnly ? 3 : 2)) : [buildNote("No news yet.")]));
+  }
 
-    if (!newsItems.length) {
-      newsContainer.appendChild(buildNote("No news rows found in CSV."));
-      return;
+  // Keep in step with layouts/partials/haix/news-item.html
+  function buildNewsItem(item, level) {
+    const card = document.createElement("article");
+    card.className = item.dateDisplay ? "news-item" : "news-item news-item--standing";
+
+    const date = document.createElement("p");
+    date.className = "news-date";
+    if (item.dateDisplay) {
+      const time = document.createElement("time");
+      time.dateTime = item.dateDisplay;
+      time.textContent = item.dateDisplay;
+      date.appendChild(time);
+    } else {
+      date.textContent = "Ongoing";
     }
 
-    const fragment = document.createDocumentFragment();
+    const body = document.createElement("div");
+    body.className = "news-body";
+    if (item.title) {
+      body.appendChild(buildText(`h${level}`, "news-title", item.title));
+    }
+    appendNewsDetails(body, item);
+    card.append(date, body);
+    return card;
+  }
 
-    const limit = Number(newsContainer.dataset.limit);
-    const visibleNews = Number.isInteger(limit) && limit > 0 ? newsItems.slice(0, limit) : newsItems;
+  // Keep in step with layouts/partials/haix/standing-notice.html
+  function buildStandingNotice(item) {
+    const notice = document.createElement("div");
+    notice.className = "standing-notice";
+    if (item.title) {
+      const title = document.createElement("h3");
+      title.textContent = item.title;
+      notice.appendChild(title);
+    }
+    appendNewsDetails(notice, item);
+    return notice;
+  }
 
-    visibleNews.forEach((item, index) => {
-      const card = document.createElement("article");
-      card.className = "news-item";
-      card.style.animationDelay = `${Math.min(index * 55, 450)}ms`;
-
-      if (item.dateDisplay) {
-        const date = document.createElement("p");
-        date.className = "news-date";
-        date.textContent = item.dateDisplay;
-        card.appendChild(date);
-      }
-
-      if (item.title) {
-        const title = document.createElement("h4");
-        title.className = "news-title";
-        title.textContent = item.title;
-        card.appendChild(title);
-      }
-
-      if (item.content) {
-        const content = document.createElement("p");
-        content.className = "news-content";
-        appendLinkedText(content, item.content);
-        card.appendChild(content);
-      }
-
-      if (item.linkUrl) {
-        const extraLink = document.createElement("a");
-        extraLink.className = "news-link";
-        extraLink.href = item.linkUrl;
-        extraLink.target = "_blank";
-        extraLink.rel = "noopener noreferrer";
-        extraLink.textContent = item.linkText || "Read more";
-        card.appendChild(extraLink);
-      }
-
-      fragment.appendChild(card);
-    });
-
-    newsContainer.appendChild(fragment);
+  function appendNewsDetails(container, item) {
+    if (item.content) {
+      const content = document.createElement("div");
+      content.className = "news-content";
+      appendLinkedText(content, item.content);
+      container.appendChild(content);
+    }
+    if (item.linkUrl) {
+      const row = document.createElement("p");
+      const link = buildExternalLink(item.linkUrl, item.linkText || "Read more");
+      link.className = "news-link";
+      row.appendChild(link);
+      container.appendChild(row);
+    }
   }
 
   function appendLinkedText(container, inputText) {
@@ -2154,7 +2268,7 @@
   }
 
   function appendLinksForLine(container, line) {
-    const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s]+)/g;
+    const pattern = /\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)])|([^\s@<>()[\]&;"']+@[^\s@<>()[\]&;"']+\.[A-Za-z]{2,})/g;
     let cursor = 0;
     let match;
 
@@ -2168,14 +2282,13 @@
 
       if (match[1] && match[2]) {
         container.appendChild(buildExternalLink(match[2], match[1]));
+      } else if (match[4]) {
+        const mail = document.createElement("a");
+        mail.href = `mailto:${match[4]}`;
+        mail.textContent = match[4];
+        container.appendChild(mail);
       } else {
-        const plainUrl = match[3];
-        const split = splitTrailingPunctuation(plainUrl);
-        container.appendChild(buildExternalLink(split.url, split.url));
-
-        if (split.trailing) {
-          container.appendChild(document.createTextNode(split.trailing));
-        }
+        container.appendChild(buildExternalLink(match[3], match[3]));
       }
 
       cursor = start + matchText.length;
@@ -2186,14 +2299,6 @@
     }
   }
 
-  function splitTrailingPunctuation(url) {
-    const matched = String(url || "").match(/^(.*?)([.,;:!?)]*)$/);
-    return {
-      url: matched ? matched[1] : String(url || ""),
-      trailing: matched ? matched[2] : ""
-    };
-  }
-
   function buildExternalLink(url, text) {
     const safeUrl = toSafeExternalUrl(url);
     if (!safeUrl) {
@@ -2202,8 +2307,11 @@
 
     const link = document.createElement("a");
     link.href = safeUrl;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+    // Links back into this site, e.g. a member's profile, stay in the same tab.
+    if (new URL(safeUrl).host !== location.host && new URL(safeUrl).host !== "nycu-haix.github.io") {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
     link.textContent = text;
     return link;
   }
@@ -2226,13 +2334,20 @@
     return "";
   }
 
+  // http(s), or a file on this site such as /files/paper.pdf
+  function toSafeResourceUrl(value) {
+    const cleaned = cleanUrl(value);
+    return /^\/(?!\/)/.test(cleaned) ? cleaned : toSafeExternalUrl(cleaned);
+  }
+
   function toSafeMailto(value) {
     const cleaned = cleanUrl(value);
     if (!cleaned) {
       return "";
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    // No ? or &, which would add mail headers such as bcc.
+    if (!/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(cleaned)) {
       return "";
     }
 
@@ -2251,18 +2366,18 @@
       pieces.push(publication.year);
     }
 
-    return pieces.join(" • ") || "Venue to be updated";
+    return pieces.join(" · ") || "Venue to be updated";
   }
 
   function buildPublicationLinks(publication) {
-    const container = document.createElement("div");
+    const container = document.createElement("p");
     container.className = "publication-links";
 
     const linkItems = [
-      { label: "DOI", url: publication.doi },
-      { label: "PDF", url: publication.pdf },
-      { label: "Video", url: publication.video },
-      { label: "Website", url: publication.website }
+      { label: "DOI", url: toSafeResourceUrl(publication.doi) },
+      { label: "PDF", url: toSafeResourceUrl(publication.pdf) },
+      { label: "Video", url: toSafeResourceUrl(publication.video) },
+      { label: "Website", url: toSafeResourceUrl(publication.website) }
     ].filter((item) => item.url);
 
     if (!linkItems.length) {
@@ -2272,6 +2387,7 @@
     linkItems.forEach((item) => {
       const link = document.createElement("a");
       link.textContent = item.label;
+      link.setAttribute("aria-label", `${item.label}: ${publication.title}`);
       link.href = item.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -2283,97 +2399,104 @@
 
   function buildNote(text) {
     const note = document.createElement("p");
-    note.className = "loading";
+    note.className = "empty-note";
     note.textContent = text;
     return note;
   }
 
-  function renderFallbackNotice() {
-    if (document.getElementById("global-fallback-notice")) {
+  // Quiet note plus a retry, only when the live sheet could not be reached.
+  function renderFeedNotice(allLive) {
+    const existing = byId("feed-notice");
+    if (allLive) {
+      if (existing) {
+        existing.remove();
+      }
+      return;
+    }
+    if (existing) {
+      existing.querySelector("button").disabled = false;
+      existing.querySelector("span").textContent = "Live updates are still unavailable. You are reading the last saved copy.";
       return;
     }
 
     const notice = document.createElement("p");
-    notice.id = "global-fallback-notice";
-    notice.className = "fallback-notice fallback-notice--global";
-    notice.textContent = "Spreadsheet unavailable. Showing local fallback data.";
-
-    const footer = document.querySelector("main .footer");
-    if (footer) {
-      footer.insertAdjacentElement("afterend", notice);
-      return;
-    }
-
-    const mainContent = document.getElementById("main-content");
-    if (mainContent) {
-      mainContent.appendChild(notice);
-      return;
-    }
-
-    document.body.appendChild(notice);
-  }
-
-  function renderError(container, message) {
-    container.innerHTML = "";
-    const error = document.createElement("p");
-    error.className = "error";
-    error.textContent = message;
-    container.appendChild(error);
-    markContainerReady(container);
-  }
-
-  function markContainersPending(containers) {
-    containers.forEach((container) => {
-      if (!container) {
-        return;
-      }
-
-      container.dataset.feedState = "pending";
+    notice.id = "feed-notice";
+    notice.className = "notice";
+    notice.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.textContent = "Live updates are unavailable. You are reading the last saved copy.";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "link-button";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => {
+      retry.disabled = true;
+      text.textContent = "Checking for updates…";
+      loadFeeds();
     });
+    notice.append(text, " ", retry);
+
+    const pageHead = document.querySelector(".page-head");
+    if (pageHead) {
+      pageHead.insertAdjacentElement("afterend", notice);
+    } else {
+      byId("main-content").appendChild(notice);
+    }
   }
 
-  function markContainerReady(container) {
-    if (!container) {
+  function explainMissingPage(people) {
+    const segments = location.pathname.split("/").filter(Boolean);
+    const token = slugifyUsername(safeDecodeURIComponent(segments[segments.length - 1] || ""));
+    if (!token) {
       return;
     }
 
-    container.dataset.feedState = "ready";
+    // Someone added to the sheet since the last build has no page of their own yet.
+    const person = peopleByUsername.get(token);
+    if (person) {
+      location.replace(`${PEOPLE_LIST_PATH}?people=${encodeURIComponent(person.username)}`);
+      return;
+    }
+
+    if (segments[0] === "people") {
+      byId("not-found-detail").textContent = `No one is listed under “${token}”. They may have moved, or the link may have a typo.`;
+    }
+
+    const close = people
+      .filter((item) => [item.username, slugifyUsername(item.name)].some((name) => name && isCloseName(token, name)))
+      .slice(0, 4);
+    const matches = byId("not-found-matches");
+    matches.hidden = !close.length;
+    if (close.length) {
+      const list = document.createElement("ul");
+      close.forEach((item) => {
+        const row = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = buildPeoplePath(item.username);
+        link.textContent = item.name;
+        row.append(link, ` ${composePeopleMeta(item)}`);
+        list.appendChild(row);
+      });
+      matches.replaceChildren(buildText("h2", "profile-label", "Did you mean"), list);
+    }
   }
 
-  function setupReveal() {
-    const revealNodes = Array.from(document.querySelectorAll(".reveal"));
-
-    if (!revealNodes.length) {
-      return;
+  function isCloseName(token, name) {
+    if (token.length >= 3 && (name.startsWith(token) || token.startsWith(name))) {
+      return true;
     }
+    return token.length >= 4 && editDistance(token, name) <= (token.length > 6 ? 2 : 1);
+  }
 
-    if (!("IntersectionObserver" in window)) {
-      revealNodes.forEach((node) => node.classList.add("is-visible"));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries, watch) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) {
-            return;
-          }
-
-          entry.target.classList.add("is-visible");
-          watch.unobserve(entry.target);
-        });
-      },
-      {
-        // Long publication sections can exceed the viewport by many times.
-        // Reveal on entry so they do not need 15% of their height on screen.
-        threshold: 0,
-        rootMargin: "0px 0px -8% 0px"
+  function editDistance(a, b) {
+    let previous = Array.from({ length: b.length + 1 }, (_unused, index) => index);
+    for (let i = 1; i <= a.length; i += 1) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j += 1) {
+        row[j] = Math.min(row[j - 1] + 1, previous[j] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
       }
-    );
-
-    revealNodes.forEach((node, index) => {
-      node.style.transitionDelay = `${Math.min(index * 70, 280)}ms`;
-      observer.observe(node);
-    });
+      previous = row;
+    }
+    return previous[b.length];
   }
 })();

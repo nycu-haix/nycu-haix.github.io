@@ -32,4 +32,4 @@ leftSingleQuote = "&#39;"
 rightSingleQuote = "&#39;"
 
 [markup.goldmark.renderer]
-unsafe = true
+unsafe = false

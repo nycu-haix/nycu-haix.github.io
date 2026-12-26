@@ -4,51 +4,13 @@
 {{ $labMeta := "Human-AI & Creative Computing (HAIX) Lab, National Yang Ming Chiao Tung University, Hsinchu, Taiwan" }}
 {{ $keywords := slice "HAIX Lab" "NYCU" "Human-AI Interaction" "HCI" "Creative Computing" "Cognition" "Social Computing" "Taiwan" }}
 {{ $newsLimit := 5 }}
-{{ $newsItems := first $newsLimit (site.Data.generated.news | default (slice)) }}
+{{ $allNews := site.Data.generated.news | default (slice) }}
+{{ $standingNews := where $allNews "date" "" }}
+{{ $newsItems := first $newsLimit (where $allNews "date" "ne" "") }}
 {{ $researchItems := site.Data.generated.research | default (slice) }}
 {{ $publicationLimit := 5 }}
 {{ $publications := first $publicationLimit (site.Data.generated.publications | default (slice)) }}
-{{ $previewParts := slice }}
-{{ if gt (len $newsItems) 0 }}
-  {{ $newsPreview := slice }}
-  {{ range $newsItems }}
-    {{ $itemParts := slice }}
-    {{ with .date }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .title }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .content }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .link_text }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .link_url }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $newsPreview = $newsPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $newsPreview) 0 }}{{ $previewParts = $previewParts | append (printf "News: %s" (delimit $newsPreview " || ")) }}{{ end }}
-{{ end }}
-{{ if gt (len $researchItems) 0 }}
-  {{ $researchPreview := slice }}
-  {{ range $researchItems }}
-    {{ $itemParts := slice }}
-    {{ with .topic }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .description }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $researchPreview = $researchPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $researchPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Research: %s" (delimit $researchPreview " || ")) }}{{ end }}
-{{ end }}
-{{ if gt (len $publications) 0 }}
-  {{ $publicationPreview := slice }}
-  {{ range $publications }}
-    {{ $itemParts := slice }}
-    {{ with .title }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .authors }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .proceedings }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .year }}{{ $itemParts = $itemParts | append (printf "%v" .) }}{{ end }}
-    {{ with .doi }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .website }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ with .award }}{{ $itemParts = $itemParts | append . }}{{ end }}
-    {{ if gt (len $itemParts) 0 }}{{ $publicationPreview = $publicationPreview | append (delimit $itemParts " | ") }}{{ end }}
-  {{ end }}
-  {{ if gt (len $publicationPreview) 0 }}{{ $previewParts = $previewParts | append (printf "Publications: %s" (delimit $publicationPreview " || ")) }}{{ end }}
-{{ end }}
-{{ $socialPreviewDesc := $siteDesc }}
-{{ if gt (len $previewParts) 0 }}{{ $socialPreviewDesc = printf "%s %s" $siteDesc (delimit $previewParts " /// ") }}{{ end }}
+{{ $pageDesc := "HAIX Lab at National Yang Ming Chiao Tung University, Taiwan, reimagines human-AI and collaborative systems to empower people and improve society. Research, publications, people and how to join." }}
 {{ $organizationLd := dict
   "@context" "https://schema.org"
   "@type" "Organization"
@@ -77,214 +39,87 @@
   "itemListElement" $publicationListItems
 }}
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ .Site.Title }}</title>
-  <meta name="description" content="{{ $socialPreviewDesc }}">
-  <meta name="keywords" content="{{ delimit $keywords ", " }}">
-  <meta name="organization" content="{{ $labMeta }}">
-  <meta name="robots" content="index,follow">
-  <link rel="canonical" href="{{ .Permalink }}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="HAIX Lab">
-  <meta property="og:title" content="{{ .Site.Title }}">
-  <meta property="og:description" content="{{ $socialPreviewDesc }}">
-  <meta property="og:url" content="{{ .Permalink }}">
-  <meta property="og:image" content="{{ "images/group-photo.webp" | absURL }}">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{{ .Site.Title }}">
-  <meta name="twitter:description" content="{{ $socialPreviewDesc }}">
-  <meta name="twitter:image" content="{{ "images/group-photo.webp" | absURL }}">
-  <script>document.documentElement.classList.add("js-enabled");</script>
-  <link rel="icon" type="image/svg+xml" href="{{ "images/haix-logo.svg" | relURL }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Roboto+Mono:ital,wght@0,500;1,300&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ "css/haix.css" | relURL }}?v=20260923-publication-alignment">
-  {{ with .Site.Params.anubis2.services.googleanalytics.gtag }}
-    {{ if hugo.IsProduction }}
-      {{ partial "analytics/google_analytics.html" $ }}
-    {{ end }}
-  {{ end }}
-  <script type="application/ld+json">{{ $organizationLd | jsonify | safeJS }}</script>
-  {{ if gt (len $publications) 0 }}
-  <script type="application/ld+json">{{ $publicationLd | jsonify | safeJS }}</script>
-  {{ end }}
+  {{ $jsonld := slice $organizationLd }}
+  {{ if $publications }}{{ $jsonld = $jsonld | append $publicationLd }}{{ end }}
+  {{ partial "haix/head.html" (dict "page" . "title" .Site.Title "desc" $pageDesc "canonical" .Permalink "keywords" (delimit $keywords ", ") "organization" $labMeta "jsonld" $jsonld) }}
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
-
-  <div class="container-fluid">
-    <header class="row nav-row" id="top">
-      <div class="col-left">
-        <a class="brand-line" href="#top" aria-label="Human-AI &amp; Creative Computing (HAIX) Lab Home">
-          <img src="{{ "images/haix-logo.svg" | relURL }}" class="logo-mark" alt="Human-AI &amp; Creative Computing (HAIX) Lab logo">
-          <span class="brand-copy">
-            <strong>Human-AI &amp; Creative Computing (HAIX) Lab</strong>
-            <small>National Yang Ming Chiao Tung University</small>
-          </span>
-        </a>
-      </div>
-      <div class="col-right">
-        <nav class="menu" aria-label="Main navigation">
-          <a href="{{ "/news/" | relURL }}">News</a>
-          <a href="{{ "/research/" | relURL }}">Research</a>
-          <a href="{{ "/people/" | relURL }}">People</a>
-        </nav>
-      </div>
-    </header>
-
-    <main id="main-content">
-      <p class="title reveal">
-        The <b>Human-AI &amp; Creative Computing (HAIX) Lab</b> is based out of the <a href="https://www.cs.nycu.edu.tw/">Department of Computer Science at National Yang Ming Chiao Tung University</a>.
-        We are reimagining human-AI and collaborative systems to empower people and improve society.
-      </p>
-
-      <section class="row hero-group reveal" aria-label="HAIX Lab group photo">
-        <div class="group-overview group-overview--hero">
-          <img src="{{ "images/group-photo.webp" | relURL }}" alt="Human-AI and Creative Computing (HAIX) Lab group photo" loading="eager" fetchpriority="high" decoding="async">
-        </div>
-      </section>
-
-      <hr>
-
-      <section id="news" class="row section-row reveal">
-        <div class="col-main">
-          <h2>News</h2>
-          <div id="news-list" class="news-list" aria-live="polite" data-feed-state="pending" data-limit="{{ $newsLimit }}">
-            {{ if gt (len $newsItems) 0 }}
-              {{ range $newsItems }}
-                <article class="news-item">
-                  {{ if .date }}<p class="news-date">{{ .date }}</p>{{ end }}
-                  {{ if .title }}<h3 class="news-title">{{ .title }}</h3>{{ end }}
-                  {{ if .content }}<p class="news-content">{{ .content }}</p>{{ end }}
-                  {{ if .link_url }}
-                    <p><a class="news-link" href="{{ .link_url }}" target="_blank" rel="noopener noreferrer">{{ or .link_text .link_url }}</a></p>
-                  {{ end }}
-                </article>
-              {{ end }}
-            {{ else }}
-              <p class="loading">Loading news...</p>
-            {{ end }}
-          </div>
-          <p><a href="{{ "/news/" | relURL }}">View all news →</a></p>
-        </div>
-      </section>
-
-      <hr>
-
-      <section id="research" class="row section-row reveal">
-        <div class="col-main">
-          <h2>Research</h2>
-          <div id="research-list" aria-live="polite" data-feed-state="pending">
-            {{ if gt (len $researchItems) 0 }}
-              <ul class="plain-list research-list">
-                {{ range $researchItems }}
-                  <li>
-                    {{ if .topic }}<strong>{{ .topic }}</strong>{{ end }}
-                    {{ if and .topic .description }}: {{ end }}
-                    {{ .description }}
-                  </li>
-                {{ end }}
-              </ul>
-            {{ else }}
-              <p class="loading">Loading research areas...</p>
-            {{ end }}
-          </div>
-
-          <h3>Latest Publications</h3>
-          <div id="publications-list" class="publication-list" aria-live="polite" data-feed-state="pending" data-limit="{{ $publicationLimit }}">
-            {{ if gt (len $publications) 0 }}
-              {{ range $publications }}
-                {{ $thumb := .thumbnail | default "/images/publications/paper-placeholder.webp" }}
-                <article class="publication-card{{ if .highlight }} publication-card--highlight{{ end }}">
-                  <img class="publication-thumb" src="{{ if hasPrefix $thumb "http" }}{{ $thumb }}{{ else }}{{ $thumb | relURL }}{{ end }}" alt="Publication thumbnail for {{ .title }}" loading="lazy" onerror="this.onerror=null;this.src='{{ "/images/publications/paper-placeholder.webp" | relURL }}';">
-                  <div class="publication-meta">
-                    <h4>{{ .title }}</h4>
-                    {{ $authorList := .author_list | default (slice) }}
-                    {{ if gt (len $authorList) 0 }}
-                      <p class="publication-authors">
-                        {{ range $author := $authorList }}
-                          {{ if $author.username }}
-                            {{ $photo := $author.photo | default "/images/people/people-placeholder.webp" }}
-                            <a class="publication-author" href="{{ $author.url | relURL }}" title="{{ $author.name }} profile">
-                              <img src="{{ if hasPrefix $photo "http" }}{{ $photo }}{{ else }}{{ $photo | relURL }}{{ end }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{{ "/images/people/people-placeholder.webp" | relURL }}';">
-                              <span>{{ $author.name }}</span>
-                            </a>
-                          {{ else }}
-                            <span class="publication-author publication-author--plain">{{ $author.name }}</span>
-                          {{ end }}
-                        {{ end }}
-                      </p>
-                    {{ else if .authors }}
-                      <p>{{ .authors }}</p>
-                    {{ end }}
-                    {{ $proceedings := .proceedings }}
-                    <p>
-                      {{ if $proceedings }}<span class="publication-venue">{{ $proceedings }}</span>{{ end }}
-                      {{ if and $proceedings .year }} · {{ end }}
-                      {{ if .year }}<span>{{ .year }}</span>{{ end }}
-                    </p>
-                    <p class="publication-links">
-                      {{ if .doi }}<a href="{{ .doi }}" target="_blank" rel="noopener noreferrer">DOI</a>{{ end }}
-                      {{ if and .doi .pdf }} · {{ end }}
-                      {{ if .pdf }}<a href="{{ .pdf }}" target="_blank" rel="noopener noreferrer">PDF</a>{{ end }}
-                      {{ if and (or .doi .pdf) .video }} · {{ end }}
-                      {{ if .video }}<a href="{{ .video }}" target="_blank" rel="noopener noreferrer">Video</a>{{ end }}
-                      {{ if and (or .doi .pdf .video) .website }} · {{ end }}
-                      {{ if .website }}<a href="{{ .website }}" target="_blank" rel="noopener noreferrer">Website</a>{{ end }}
-                    </p>
-                    {{ if .award }}<p class="publication-note">{{ .award }}</p>{{ end }}
-                  </div>
-                </article>
-              {{ end }}
-            {{ end }}
-          </div>
-          <p><a href="{{ "/research/#publications" | relURL }}">View all publications &rarr;</a></p>
-        </div>
-      </section>
-
-      <hr>
-
-      <section id="lab" class="row section-row">
-        <div class="col-main">
-          <h2>Info</h2>
-          <p>
-            Meet everyone on the <a href="{{ "/people/" | relURL }}">People page</a>.
-          </p>
-          <div class="lab-info">
-            <p><strong>人機互動與創意計算實驗室</strong></p>
-            <p><strong>Human-AI &amp; Creative Computing (HAIX) Lab</strong></p>
-            <p><strong>Location: EC237 (Room 237, Engineering Bldg 3)</strong></p>
-            <p><strong>位置：EC237（光復校區工程三館 237 室）</strong></p>
-            <p>Room 237, Engineering Bldg 3, 1001 University Road, Hsinchu, Taiwan 300, ROC</p>
-            <p>300 新竹市大學路 1001 號光復校區工程三館 237 室</p>
-          </div>
-        </div>
-      </section>
-
-      <hr>
-
-      <footer class="footer">
-        <p>© {{ now.Year }} Human-AI &amp; Creative Computing (HAIX) Lab, NYCU</p>
-        <p class="footer-note">
-          <a href="https://github.com/nycu-haix/nycu-haix.github.io" target="_blank" rel="noopener noreferrer">Site</a>
-          built by
-          <a href="https://gracetfg2.github.io/" target="_blank" rel="noopener noreferrer">Grace Yun-Chun Yen</a>
-          and
-          <a href="https://skyhong.tw" target="_blank" rel="noopener noreferrer">Sky Shih-Kai Hong</a>.
+  {{ partial "haix/header.html" (dict "current" "home") }}
+  <main id="main-content" class="page">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__inner">
+      <div class="hero__copy">
+        <h1 id="hero-title">Reimagining <span class="nowrap">human-AI</span> and collaborative systems to empower people and improve society.</h1>
+        <p class="hero__about">The <strong>Human-AI &amp; Creative Computing (HAIX) Lab</strong> is based out of the <a href="https://www.cs.nycu.edu.tw/">Department of Computer Science at National Yang Ming Chiao Tung University</a>.</p>
+        <p class="hero__about" lang="zh-Hant">人機互動與創意計算實驗室，隸屬國立陽明交通大學資訊工程學系。</p>
+        <p class="hero__actions">
+          <a class="button" href="{{ "/research/" | relURL }}">Explore our research</a>
+          <a class="button button--quiet" href="#join">Join the lab</a>
         </p>
-        <p class="footer-note">
-          Inspired by
-          <a href="https://social.cs.washington.edu" target="_blank" rel="noopener noreferrer">Social Futures Lab</a>
-        </p>
-        <a class="footer-nycu-logo-link" href="https://brand.nycu.edu.tw/guidelines/" target="_blank" rel="noopener noreferrer" aria-label="NYCU brand guidelines">
-          <img src="{{ "images/nycu-logo-official-full-en.webp" | relURL }}" class="footer-nycu-logo" alt="NYCU Taiwan National Yang Ming Chiao Tung University logo">
-        </a>
-      </footer>
-    </main>
-  </div>
+      </div>
+      <img class="hero__photo" src="{{ "images/group-photo.webp" | relURL }}" alt="Human-AI and Creative Computing (HAIX) Lab group photo" width="2000" height="1500" fetchpriority="high" decoding="async">
+      </div>
+    </section>
 
+    <section id="research" class="band" aria-labelledby="research-title">
+      <div class="band__head">
+        <h2 id="research-title">What we study</h2>
+        <a class="more-link" href="{{ "/research/" | relURL }}">All research</a>
+      </div>
+      <div id="research-list">{{ partial "haix/research-areas.html" (dict "items" $researchItems "level" "h3") }}</div>
+    </section>
+
+    <section id="publications" class="band" aria-labelledby="publications-title">
+      <div class="band__head">
+        <h2 id="publications-title">Latest publications</h2>
+        <a class="more-link" href="{{ "/research/#publications" | relURL }}">All publications</a>
+      </div>
+      <div id="publications-list" class="publication-list publication-list--feature" data-limit="{{ $publicationLimit }}">
+        {{ range $publications }}{{ partial "haix/publication.html" (dict "pub" . "level" "h3") }}{{ else }}<p class="empty-note">No publications listed yet.</p>{{ end }}
+      </div>
+    </section>
+
+    <section id="news" class="ledger" aria-labelledby="news-title">
+      <div class="ledger__head">
+        <h2 id="news-title">News</h2>
+        <a class="more-link" href="{{ "/news/" | relURL }}">All news</a>
+      </div>
+      <div class="ledger__body">
+        <div id="news-list" class="news-list" data-limit="{{ $newsLimit }}" data-dated-only>
+          {{ range $newsItems }}{{ partial "haix/news-item.html" (dict "item" . "level" "h3") }}{{ else }}<p class="empty-note">No news yet.</p>{{ end }}
+        </div>
+      </div>
+    </section>
+
+    <section id="join" class="ledger ledger--join" aria-labelledby="join-title">
+      <h2 id="join-title">Join &amp; visit</h2>
+      <div class="ledger__body join">
+        <div class="join__call">
+          <div id="standing-news">
+            {{ range $standingNews }}{{ partial "haix/standing-notice.html" . }}{{ end }}
+          </div>
+          {{ $groups := partial "haix/people-groups.html" . }}
+          {{- /* Address and counts follow the live sheet, see refreshJoin() in haix.js */ -}}
+          {{ $contact := dict }}
+          {{ range where $groups "key" "advisor" }}{{ range first 1 .members }}{{ $contact = .person }}{{ end }}{{ end }}
+          {{ $address := index (findRE `^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$` ($contact.email | default "") 1) 0 | default "" }}
+          <p class="join__action" id="join-contact" data-username="{{ $contact.username }}"{{ if not $address }} hidden{{ end }}><a class="button" href="mailto:{{ $address }}">Email the advisor</a></p>
+          <h3>Who you would work with</h3>
+          <ul class="join__groups" id="join-groups">
+            {{ range $groups }}{{ if ne .key "alumni" }}<li><a href="{{ "/people/" | relURL }}#people-section-{{ .key }}">{{ .title }}</a> {{ len .members }}</li>{{ end }}{{ end }}
+          </ul>
+        </div>
+        <address class="join__visit" id="lab">
+          <h3>Visit</h3>
+          <p lang="zh-Hant">人機互動與創意計算實驗室</p>
+          <p>EC237, Room 237, Engineering Bldg 3<br>1001 University Road, Hsinchu, Taiwan 300, ROC</p>
+          <p lang="zh-Hant">300 新竹市大學路 1001 號<br>光復校區工程三館 237 室</p>
+          <p><a href="https://www.google.com/maps/search/?api=1&amp;query=%E5%9C%8B%E7%AB%8B%E9%99%BD%E6%98%8E%E4%BA%A4%E9%80%9A%E5%A4%A7%E5%AD%B8%E5%85%89%E5%BE%A9%E6%A0%A1%E5%8D%80%E5%B7%A5%E7%A8%8B%E4%B8%89%E9%A4%A8" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
+        </address>
+      </div>
+    </section>
+  </main>
+  {{ partial "haix/footer.html" . }}
   <script src="{{ "js/haix.js" | relURL }}?v={{ now.Unix }}" defer></script>
 </body>
 </html>

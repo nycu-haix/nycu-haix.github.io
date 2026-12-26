@@ -1,0 +1,5 @@
+{{- /* Overrides the theme hook, which marks every URL as safe. Sheet text is untrusted: other schemes and
+       addresses without one stay plain text. */ -}}
+{{- if findRE `(?i)^(https?://|mailto:|/|#)` .Destination -}}
+<a href="{{ .Destination }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if hasPrefix .Destination "http" }} target="_blank" rel="noopener noreferrer"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- else }}{{ .Text | safeHTML }}{{ end -}}

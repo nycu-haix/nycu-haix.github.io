@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -292,7 +293,7 @@ def normalize_publications(
             "people_usernames",
         )
         year_text = pick(row, "year", "publication_year")
-        year_num = parse_int(year_text)
+        year_num = parse_leading_int(year_text)
         doi = normalize_doi_url(pick(row, "doi", "doi_url"))
         pdf = clean_url(pick(row, "pdf", "pdf_url"))
         proceedings = pick(row, "proceedings", "venue", "journal")
@@ -396,10 +397,9 @@ def split_author_names(authors: str) -> list[str]:
 
 
 def parse_author_usernames(value: str) -> list[str]:
+    # Blanks keep their place, so an outside author never shifts the next link.
     return [
-        slugify_username(token)
-        for token in re.split(r"[;,|/、，]+", str(value or ""))
-        if slugify_username(token)
+        slugify_username(token) for token in re.split(r"[;,|/、，]", str(value or ""))
     ]
 
 
@@ -479,7 +479,7 @@ def normalize_news(rows: list[dict]) -> list[dict]:
         date_raw = pick(row, "date", "time", "datetime", "published_at", "published")
         news_items.append(
             {
-                "date": date_raw,
+                "date": normalize_news_date(date_raw),
                 "title": title,
                 "content": content,
                 "link_url": clean_url(pick(row, "link_url", "link", "url", "website")),
@@ -488,6 +488,22 @@ def normalize_news(rows: list[dict]) -> list[dict]:
         )
     news_items.sort(key=lambda item: item.get("date", ""), reverse=True)
     return news_items
+
+
+def normalize_news_date(value: str) -> str:
+    """`2026/9/7` or `September 7, 2026` become `2026-09-07`; anything else is kept."""
+    words = re.sub(r"\bSept\b", "Sep", re.sub(r"[.,]", " ", value))
+    words = " ".join(words.split())
+    for pattern in ("%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
+        try:
+            return datetime.strptime(words, pattern).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    match = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", value.strip())
+    if not match:
+        return value
+    year, month, day = match.groups()
+    return f"{year}-{int(month):02d}-{int(day):02d}"
 
 
 def normalize_research(rows: list[dict]) -> list[dict]:
@@ -510,6 +526,11 @@ def normalize_research(rows: list[dict]) -> list[dict]:
         key=lambda item: (item.get("order_num", 9999), item.get("topic", ""))
     )
     return research_items
+
+
+def parse_leading_int(value: str) -> int:
+    match = re.match(r"\s*(\d+)", str(value or ""))
+    return int(match.group(1)) if match else 0
 
 
 def parse_int(value: str, default: int = 0) -> int:
@@ -762,9 +783,6 @@ def generate_people_content(people: list[dict]) -> None:
         'title: "People"\n'
         'description: "People of Human-AI & Creative Computing (HAIX) Lab at NYCU."\n'
         'url: "/people/"\n'
-        "aliases:\n"
-        '  - "/labmem/"\n'
-        '  - "/people/"\n'
         "---\n\n"
         "This page is generated from the latest spreadsheet people data.\n",
         encoding="utf-8",

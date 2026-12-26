@@ -1,0 +1,27 @@
+{{- /* Keep in step with buildPublicationCard() in haix.js. Params: pub, level */ -}}
+{{- $pub := .pub -}}
+{{- $placeholder := "/images/publications/paper-placeholder.webp" | relURL -}}
+{{- $authors := $pub.author_list | default (slice) -}}
+<article class="publication-card" id="{{ $pub.key }}" data-year="{{ $pub.year }}" data-search="{{ printf "%s %s %s %s %s" $pub.title $pub.authors $pub.proceedings $pub.year $pub.award | lower }}">
+  <img class="publication-thumb" src="{{ partial "haix/image-url.html" ($pub.thumbnail | default "/images/publications/paper-placeholder.webp") }}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='{{ $placeholder }}';">
+  <div class="publication-meta">
+    {{ printf "<%s class=\"publication-title\">" .level | safeHTML }}{{ $pub.title }}{{ printf "</%s>" .level | safeHTML }}
+    <p class="publication-authors">
+      {{- range $i, $a := $authors -}}
+        {{- if $i }}, {{ end -}}
+        {{- if $a.username }}<a href="{{ $a.url | relURL }}">{{ $a.name }}</a>{{ else }}{{ $a.name }}{{ end -}}
+      {{- else -}}
+        Authors to be updated
+      {{- end -}}
+    </p>
+    <p class="publication-venue">{{ if or $pub.proceedings $pub.year }}{{ $pub.proceedings }}{{ if and $pub.proceedings $pub.year }} · {{ end }}{{ $pub.year }}{{ else }}Venue to be updated{{ end }}</p>
+    {{ with $pub.award }}<p class="publication-note">{{ . }}</p>{{ end }}
+    {{ if or $pub.doi $pub.pdf $pub.video $pub.website }}
+    <p class="publication-links">
+      {{- range slice (dict "l" "DOI" "u" $pub.doi) (dict "l" "PDF" "u" $pub.pdf) (dict "l" "Video" "u" $pub.video) (dict "l" "Website" "u" $pub.website) -}}
+        {{- if .u }}<a href="{{ .u }}" target="_blank" rel="noopener noreferrer" aria-label="{{ .l }}: {{ $pub.title }}">{{ .l }}</a>{{ end -}}
+      {{- end -}}
+    </p>
+    {{ end }}
+  </div>
+</article>

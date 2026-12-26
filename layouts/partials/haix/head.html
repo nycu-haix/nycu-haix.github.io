@@ -1,0 +1,34 @@
+{{- /* Shared <head>. Params: page, title, desc, canonical, ogType, image, noindex, jsonld (slice), css (slice), keywords, extra */ -}}
+{{- $p := .page -}}
+{{- $image := .image | default "images/group-photo.webp" -}}
+{{- if not (hasPrefix $image "http") }}{{ $image = $image | absURL }}{{ end -}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ .title }}</title>
+{{ with .desc }}<meta name="description" content="{{ . }}">{{ end }}
+{{ with .keywords }}<meta name="keywords" content="{{ . }}">{{ end }}
+{{ with .author }}<meta name="author" content="{{ . }}">{{ end }}
+{{ with .organization }}<meta name="organization" content="{{ . }}">{{ end }}
+{{ if .noindex }}<meta name="robots" content="noindex,nofollow">{{ else }}<meta name="robots" content="index,follow">
+<link rel="canonical" href="{{ .canonical }}">
+<meta property="og:type" content="{{ .ogType | default "website" }}">
+<meta property="og:site_name" content="HAIX Lab">
+<meta property="og:title" content="{{ .title }}">
+<meta property="og:description" content="{{ .desc }}">
+<meta property="og:url" content="{{ .canonical }}">
+<meta property="og:image" content="{{ $image }}">
+{{ with .profileUsername }}<meta property="profile:username" content="{{ . }}">{{ end }}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ .title }}">
+<meta name="twitter:description" content="{{ .desc }}">
+<meta name="twitter:image" content="{{ $image }}">{{ end }}
+<meta name="theme-color" content="{{ .themeColor | default "#ffffff" }}">
+<link rel="icon" type="image/svg+xml" href="{{ "images/haix-logo.svg" | relURL }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Source+Sans+3:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ "css/haix.css" | relURL }}?v={{ now.Unix }}">
+{{ range .css }}<link rel="stylesheet" href="{{ . | relURL }}?v={{ now.Unix }}">{{ end }}
+{{ with $p.Site.Params.anubis2.services.googleanalytics.gtag }}{{ if hugo.IsProduction }}{{ partial "analytics/google_analytics.html" $p }}{{ end }}{{ end }}
+{{ range .jsonld }}<script type="application/ld+json">{{ . | jsonify | safeJS }}</script>
+{{ end }}

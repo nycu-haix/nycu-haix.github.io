@@ -1,0 +1,24 @@
+{{- /* Returns the member list split by role. "search" holds words that find the group without being shown. Keep in step with buildPeopleSections() in haix.js */ -}}
+{{- $sections := slice
+  (dict "key" "advisor" "title" "Advisor" "search" "指導教授 教師")
+  (dict "key" "master" "title" "Master Students" "search" "碩士生")
+  (dict "key" "undergraduate" "title" "Undergraduate Students" "search" "大學部 大學生 學士生")
+  (dict "key" "other" "title" "Other Members" "search" "")
+  (dict "key" "alumni" "title" "Alumni" "search" "校友 畢業生")
+-}}
+{{- $matches := slice
+  (dict "key" "alumni" "words" (slice "alumni"))
+  (dict "key" "advisor" "words" (slice "pi" "advisor" "faculty" "prof" "教師" "教授"))
+  (dict "key" "master" "words" (slice "master" "ms" "碩士"))
+  (dict "key" "undergraduate" "words" (slice "undergrad" "bachelor" "大學部" "學士"))
+-}}
+{{- $keyed := slice -}}
+{{- range $person := site.Data.generated.people | default (slice) -}}
+  {{- $text := lower (printf "%s %s" $person.role $person.degree) -}}
+  {{- $key := "" -}}
+  {{- range $m := $matches }}{{ range $w := $m.words }}{{ if and (not $key) (in $text $w) }}{{ $key = $m.key }}{{ end }}{{ end }}{{ end -}}
+  {{- $keyed = $keyed | append (dict "key" ($key | default "other") "person" $person) -}}
+{{- end -}}
+{{- $groups := slice -}}
+{{- range $section := $sections }}{{ with where $keyed "key" $section.key }}{{ $groups = $groups | append (dict "key" $section.key "title" $section.title "search" $section.search "members" .) }}{{ end }}{{ end -}}
+{{- return $groups -}}

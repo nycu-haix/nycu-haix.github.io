@@ -1,27 +1,36 @@
 <!doctype html>
 <html lang="{{ .Site.Language.Lang | default "en" }}">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Redirecting...</title>
-  <meta name="robots" content="noindex,nofollow">
-  <link rel="canonical" href="{{ "/" | absURL }}">
-</head>
-<body>
-  <p>Redirecting...</p>
+  {{ partial "haix/head.html" (dict "page" . "title" "Page not found | HAIX Lab" "noindex" true) }}
+  {{- /* Known short links (/<username>/) still forward. Anything already under /people/ stays here, so a miss can never loop. */ -}}
+  {{- $known := slice }}{{ range site.Data.generated.people | default (slice) }}{{ $known = $known | append .username }}{{ end }}
   <script>
     (function () {
-      var path = window.location.pathname || "/";
-      var segments = path.split("/").filter(Boolean);
-      var username = segments.length ? segments[segments.length - 1] : "";
-      var peopleRoot = "{{ "/people/" | relLangURL }}";
-      if (!peopleRoot.endsWith("/")) {
-        peopleRoot += "/";
-      }
-
-      var target = username ? peopleRoot + encodeURIComponent(username) + "/" : peopleRoot;
-      window.location.replace(target);
+      var known = {{ $known }};
+      var parts = window.location.pathname.split("/").filter(Boolean);
+      var last = (parts[parts.length - 1] || "").toLowerCase();
+      if (parts[0] !== "people" && known.indexOf(last) !== -1) window.location.replace("{{ "/people/" | relURL }}" + encodeURIComponent(last) + "/");
     })();
   </script>
+</head>
+<body>
+  {{ partial "haix/header.html" (dict "current" "") }}
+  <main id="main-content" class="page not-found" data-not-found>
+    <h1>Page not found</h1>
+    <p id="not-found-detail">There is nothing at this address. It may have moved, or the link may have a typo.</p>
+    <div id="not-found-matches" hidden></div>
+    <form class="toolbar" action="{{ "/people/" | relURL }}" role="search" aria-label="Find a person">
+      <label class="field field--search"><span class="field__label">Find a person by name, role or topic</span><input type="search" name="q" autocomplete="off" enterkeyhint="search"></label>
+      <button class="button" type="submit">Search people</button>
+    </form>
+    <ul class="not-found__links">
+      <li><a href="{{ "/" | relURL }}">Home</a></li>
+      <li><a href="{{ "/research/" | relURL }}">Research and publications</a></li>
+      <li><a href="{{ "/people/" | relURL }}">People</a></li>
+      <li><a href="{{ "/news/" | relURL }}">News</a></li>
+    </ul>
+  </main>
+  {{ partial "haix/footer.html" . }}
+  <script src="{{ "js/haix.js" | relURL }}?v={{ now.Unix }}" defer></script>
 </body>
 </html>

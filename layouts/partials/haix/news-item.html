@@ -1,0 +1,12 @@
+{{- /* Keep in step with buildNewsItem() in haix.js. Params: item, level */ -}}
+{{- $level := .level -}}
+{{- with .item -}}
+<article class="news-item{{ if not .date }} news-item--standing{{ end }}">
+  <p class="news-date">{{ with .date }}<time datetime="{{ . }}">{{ . }}</time>{{ else }}Ongoing{{ end }}</p>
+  <div class="news-body">
+    {{ with .title }}{{ printf "<%s class=\"news-title\">" $level | safeHTML }}{{ . }}{{ printf "</%s>" $level | safeHTML }}{{ end }}
+    {{ with .content }}<div class="news-content">{{ partial "haix/linked-text.html" . }}</div>{{ end }}
+    {{ if .link_url }}<p><a class="news-link" href="{{ .link_url }}" target="_blank" rel="noopener noreferrer">{{ .link_text | default "Read more" }}</a></p>{{ end }}
+  </div>
+</article>
+{{- end -}}
